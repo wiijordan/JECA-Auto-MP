@@ -1,0 +1,6 @@
+{
+  "name": "JECA AUTO",
+  "description": "JECA AUTO — Plataforma Global B2B de Veículos Seminovos Certificados, Autopeças OEM e Motocicletas para a América Latina.",
+  "requestFramePermissions": [],
+  "majorCapabilities": ["MAJOR_CAPABILITY_SERVER_SIDE_GEMINI_API"]
+}
