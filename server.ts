@@ -220,6 +220,7 @@ async function trySendEmail(subject: string, text: string, html: string, replyTo
 const REFRESH_HOUR = 18;
 const REFRESH_MINUTE = 0;
 const REFRESH_TIMEZONE = process.env.INVENTORY_REFRESH_TZ || 'Asia/Shanghai';
+const DRIVE_VEHICLE_IMAGES_FOLDER_ID = '1VlllJkazIP5idFTVTZsHqHYjoLUjDNy9';
 
 interface InventorySyncState {
   lastRefreshedAt: string;
@@ -229,6 +230,7 @@ interface InventorySyncState {
   lastReason: 'startup' | 'daily_1800' | 'manual';
   hasExternalSource: boolean;
   csvText: string | null;
+  driveImages: Record<string, string>;
 }
 
 function getTimeZoneWallParts(date: Date, timeZone: string) {
@@ -311,7 +313,72 @@ const inventorySyncState: InventorySyncState = {
   lastReason: 'startup',
   hasExternalSource: Boolean(process.env.INVENTORY_CSV_URL || process.env.INVENTORY_SHEET_ID),
   csvText: null,
+  driveImages: {},
 };
+
+interface DriveFolderEntry {
+  id: string;
+  href: string;
+  title: string;
+}
+
+function parseEmbeddedDriveEntries(html: string): DriveFolderEntry[] {
+  const re =
+    /id="entry-([^"]+)"[\s\S]*?<a[^>]*href="([^"]+)"[\s\S]*?<div class="flip-entry-title">([^<]+)<\/div>/g;
+  const entries: DriveFolderEntry[] = [];
+  let match: RegExpExecArray | null;
+  while ((match = re.exec(html)) !== null) {
+    entries.push({
+      id: match[1].trim(),
+      href: match[2].trim(),
+      title: match[3].trim(),
+    });
+  }
+  return entries;
+}
+
+async function resolvePublicDriveFolderImages(): Promise<Record<string, string>> {
+  try {
+    const rootRes = await fetch(
+      `https://drive.google.com/embeddedfolderview?id=${encodeURIComponent(DRIVE_VEHICLE_IMAGES_FOLDER_ID)}#list`,
+      { headers: { 'Cache-Control': 'no-cache' }, signal: AbortSignal.timeout(8000) }
+    );
+    if (!rootRes.ok) return {};
+    const rootHtml = await rootRes.text();
+    const rootEntries = parseEmbeddedDriveEntries(rootHtml);
+    const subfolders = rootEntries.filter(
+      (entry) => entry.href.includes('/folders/') && /^[A-Za-z0-9_-]{3,}$/.test(entry.title)
+    );
+    if (subfolders.length === 0) return {};
+
+    const resolved: Record<string, string> = {};
+    await Promise.all(
+      subfolders.map(async (folder) => {
+        try {
+          const subRes = await fetch(
+            `https://drive.google.com/embeddedfolderview?id=${encodeURIComponent(folder.id)}#list`,
+            { headers: { 'Cache-Control': 'no-cache' }, signal: AbortSignal.timeout(8000) }
+          );
+          if (!subRes.ok) return;
+          const subHtml = await subRes.text();
+          const files = parseEmbeddedDriveEntries(subHtml)
+            .filter((f) => /\.(jpe?g|png|webp|avif|gif)$/i.test(f.title) || !f.href.includes('/folders/'))
+            .sort((a, b) => a.title.localeCompare(b.title));
+          const firstImg = files[0];
+          if (firstImg?.id) {
+            resolved[folder.title] = `https://lh3.googleusercontent.com/d/${firstImg.id}=w1000`;
+          }
+        } catch {
+          // Ignore individual subfolder timeout/read error
+        }
+      })
+    );
+    return resolved;
+  } catch (err) {
+    console.error('Public Drive folder image scan failed:', err);
+    return {};
+  }
+}
 
 async function runServerInventoryRefresh(reason: 'startup' | 'daily_1800' | 'manual') {
   const csvUrl = process.env.INVENTORY_CSV_URL?.trim();
@@ -326,21 +393,31 @@ async function runServerInventoryRefresh(reason: 'startup' | 'daily_1800' | 'man
         }`
       : '');
 
-  if (targetUrl) {
-    try {
-      const res = await fetch(targetUrl, {
-        headers: { 'Cache-Control': 'no-cache' },
-        signal: AbortSignal.timeout(8000),
-      });
-      if (res.ok) {
-        const text = await res.text();
-        if (text.trim()) {
-          inventorySyncState.csvText = text;
+  const [csvResult, driveImagesResult] = await Promise.all([
+    (async () => {
+      if (!targetUrl) return null;
+      try {
+        const res = await fetch(targetUrl, {
+          headers: { 'Cache-Control': 'no-cache' },
+          signal: AbortSignal.timeout(8000),
+        });
+        if (res.ok) {
+          const text = await res.text();
+          if (text.trim()) return text;
         }
+      } catch (err) {
+        console.error('External inventory CSV refresh failed:', err);
       }
-    } catch (err) {
-      console.error('External inventory CSV refresh failed:', err);
-    }
+      return null;
+    })(),
+    resolvePublicDriveFolderImages(),
+  ]);
+
+  if (csvResult !== null) {
+    inventorySyncState.csvText = csvResult;
+  }
+  if (Object.keys(driveImagesResult).length > 0) {
+    inventorySyncState.driveImages = driveImagesResult;
   }
 
   inventorySyncState.hasExternalSource = Boolean(targetUrl);
@@ -387,6 +464,20 @@ async function startServer() {
     await runServerInventoryRefresh('manual');
     res.setHeader('Cache-Control', 'no-store');
     res.json(inventorySyncState);
+  });
+
+  app.get('/api/drive-images', async (req, res) => {
+    if (req.query.refresh === '1' || Object.keys(inventorySyncState.driveImages).length === 0) {
+      const fresh = await resolvePublicDriveFolderImages();
+      if (Object.keys(fresh).length > 0) {
+        inventorySyncState.driveImages = fresh;
+      }
+    }
+    res.setHeader('Cache-Control', 'no-store');
+    res.json({
+      images: inventorySyncState.driveImages,
+      lastRefreshedAt: inventorySyncState.lastRefreshedAt,
+    });
   });
 
   app.post('/api/pre-orders', async (req, res) => {

@@ -1,4 +1,3 @@
-import firebaseConfig from '../../firebase-applet-config.json';
 import { RawPowertrainType, UsedVehicle } from '../types';
 
 export const DRIVE_VEHICLE_IMAGES_FOLDER_ID = '1VlllJkazIP5idFTVTZsHqHYjoLUjDNy9';
@@ -341,7 +340,7 @@ export function clearVehicleMediaCaches(): void {
 
 /**
  * Matches vehicle serial numbers against subfolders inside public Google Drive folder `1VlllJkazIP5idFTVTZsHqHYjoLUjDNy9`
- * and selects the first image inside each matched subfolder without requiring visitor login.
+ * via the server proxy (/api/drive-images) without requiring visitor login.
  */
 export async function resolveDriveFolderImagesBySerial(
   vehicles: UsedVehicle[],
@@ -354,50 +353,19 @@ export async function resolveDriveFolderImagesBySerial(
   const serialSet = new Set(vehicles.map((v) => v.serialNumber.trim()).filter(Boolean));
   if (serialSet.size === 0) return {};
 
-  const apiKeyParam = `&key=${encodeURIComponent(firebaseConfig.apiKey)}`;
-
   try {
-    const folderQuery = encodeURIComponent(
-      `'${DRIVE_VEHICLE_IMAGES_FOLDER_ID}' in parents and mimeType = 'application/vnd.google-apps.folder' and trashed = false`
-    );
-    const foldersUrl = `https://www.googleapis.com/drive/v3/files?q=${folderQuery}&fields=files(id,name)&pageSize=100${apiKeyParam}`;
-    const foldersRes = await fetch(foldersUrl, { cache: 'no-store' });
-    if (!foldersRes.ok) return {};
-
-    const foldersData = await foldersRes.json();
-    const subfolders = (foldersData.files ?? []) as Array<{ id: string; name: string }>;
-    const matchedFolders = subfolders.filter((f) => serialSet.has(f.name.trim()));
-    if (matchedFolders.length === 0) return {};
-
-    const serialToImageUrl: Record<string, string> = {};
-
-    await Promise.all(
-      matchedFolders.map(async (folder) => {
-        const serial = folder.name.trim();
-        try {
-          const imgQuery = encodeURIComponent(
-            `'${folder.id}' in parents and mimeType contains 'image/' and trashed = false`
-          );
-          const imgUrl = `https://www.googleapis.com/drive/v3/files?q=${imgQuery}&orderBy=name&pageSize=1&fields=files(id,name,thumbnailLink)${apiKeyParam}`;
-          const imgRes = await fetch(imgUrl, { cache: 'no-store' });
-          if (!imgRes.ok) return;
-
-          const imgData = await imgRes.json();
-          const firstImg = (imgData.files ?? [])[0] as
-            | { id: string; name: string; thumbnailLink?: string }
-            | undefined;
-          if (!firstImg?.id) return;
-
-          serialToImageUrl[serial] =
-            firstImg.thumbnailLink?.replace(/=s\d+$/, '=s1000') ||
-            `https://lh3.googleusercontent.com/d/${firstImg.id}=w1000`;
-        } catch {
-          // Keep fallback public image for this serial if subfolder read fails
-        }
-      })
-    );
-
-    return serialToImageUrl;
+    const endpoint = forceRefresh ? '/api/drive-images?refresh=1' : '/api/drive-images';
+    const res = await fetch(endpoint, { cache: 'no-store' });
+    if (!res.ok) return {};
+    const data = (await res.json()) as { images?: Record<string, string> };
+    const folderImages = data.images ?? {};
+    const matched: Record<string, string> = {};
+    for (const serial of serialSet) {
+      if (folderImages[serial]) {
+        matched[serial] = folderImages[serial];
+      }
+    }
+    return matched;
   } catch {
     return {};
   }
