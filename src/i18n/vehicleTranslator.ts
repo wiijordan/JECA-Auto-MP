@@ -55,6 +55,18 @@ const BRAND_TRANSLATIONS: Record<string, Record<Language, string>> = {
     zh: '长安',
     en: 'Changan',
   },
+  'BMW (宝马)': {
+    pt: 'BMW',
+    es: 'BMW',
+    zh: '宝马',
+    en: 'BMW',
+  },
+  宝马: {
+    pt: 'BMW',
+    es: 'BMW',
+    zh: '宝马',
+    en: 'BMW',
+  },
 };
 
 const MODEL_TRANSLATIONS: Record<string, Record<Language, string>> = {
@@ -153,6 +165,18 @@ const MODEL_TRANSLATIONS: Record<string, Record<Language, string>> = {
     es: 'Haval H6',
     zh: '哈弗H6',
     en: 'Haval H6',
+  },
+  '宝马X3 xDrive25L 豪华套装': {
+    pt: 'BMW X3 xDrive25L Luxury Package',
+    es: 'BMW X3 xDrive25L Paquete Lujo',
+    zh: '宝马X3 xDrive25L 豪华套装',
+    en: 'BMW X3 xDrive25L Luxury Package',
+  },
+  '宝马X1 sDrive25Li M运动套装': {
+    pt: 'BMW X1 sDrive25Li M Sport Package',
+    es: 'BMW X1 sDrive25Li Paquete M Sport',
+    zh: '宝马X1 sDrive25Li M运动套装',
+    en: 'BMW X1 sDrive25Li M Sport Package',
   },
 };
 
@@ -344,6 +368,9 @@ export function translateModel(model: string, lang: Language): string {
     .replace(/吉利/g, 'Geely ')
     .replace(/哈弗/g, 'Haval ')
     .replace(/长安/g, 'Changan ')
+    .replace(/宝马/g, 'BMW ')
+    .replace(/豪华套装/g, 'Luxury')
+    .replace(/M运动套装/g, 'M Sport')
     .replace(/\s+/g, ' ')
     .trim();
 

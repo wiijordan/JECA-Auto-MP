@@ -68,6 +68,7 @@ function normalizeBrand(rawBrand: string, rawModel: string): string {
   if (b === '奇瑞' && m.includes('捷途')) return 'Jetour (奇瑞捷途)';
   if (b === '奇瑞') return 'Chery (奇瑞)';
   if (b === '丰田' || b.toLowerCase() === 'toyota') return 'Toyota (丰田)';
+  if (b === '宝马' || b.toUpperCase() === 'BMW') return 'BMW (宝马)';
   if (b.toUpperCase() === 'BYD' || b === '比亚迪') return 'BYD (比亚迪)';
   if (b === '吉利' || b.toLowerCase() === 'geely') return 'Geely (吉利)';
   if (b === '哈弗' || b.toLowerCase() === 'haval') return 'Haval (哈弗)';
@@ -76,6 +77,7 @@ function normalizeBrand(rawBrand: string, rawModel: string): string {
   if (b) return b;
   if (m.includes('捷途')) return 'Jetour (奇瑞捷途)';
   if (m.includes('奇瑞') || m.toLowerCase().includes('chery')) return 'Chery (奇瑞)';
+  if (m.includes('宝马') || m.toLowerCase().includes('bmw')) return 'BMW (宝马)';
   if (m.includes('卡罗拉') || m.includes('锋兰达') || m.toUpperCase().includes('C-HR')) {
     return 'Toyota (丰田)';
   }
@@ -169,6 +171,7 @@ function inferDisplacementCc(
   }
 
   if (m.includes('旅行者') || m.includes('traveler') || m.includes('星越l')) return 1998;
+  if (m.includes('x3') || m.includes('x1') || m.includes('25l')) return 1998;
   if (m.includes('瑞虎7') || m.includes('tiggo 7') || m.includes('宋pro')) return 1498;
   if (m.includes('瑞虎8') || m.includes('tiggo 8')) return 1598;
   if (m.includes('卡罗拉') || m.includes('corolla')) return 1490;
@@ -282,6 +285,19 @@ export function getPublicVehicleImageByYearModel(
     return {
       primary:
         'https://commons.wikimedia.org/wiki/Special:FilePath/Toyota_Corolla_Cross_1.8_HEV_2022.jpg?width=900',
+      fallback: SUV_IMAGE_CITY,
+    };
+  }
+  if (m.includes('x3')) {
+    return {
+      primary: 'https://commons.wikimedia.org/wiki/Special:FilePath/BMW_G01_FL_1X7A6701.jpg?width=900',
+      fallback: SUV_IMAGE_CITY,
+    };
+  }
+  if (m.includes('x1')) {
+    return {
+      primary:
+        'https://commons.wikimedia.org/wiki/Special:FilePath/BMW_X1_sDrive18i_xLine_(U11)_IMG_7913.jpg?width=900',
       fallback: SUV_IMAGE_CITY,
     };
   }
