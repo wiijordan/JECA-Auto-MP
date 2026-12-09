@@ -34,13 +34,6 @@ export interface UsedVehicle {
   fallbackImageUrl: string;
 }
 
-export interface DriveFileSummary {
-  id: string;
-  name: string;
-  mimeType: string;
-  modifiedTime?: string;
-}
-
 export type PartCategoryId = 'filters' | 'ignition' | 'chassis' | 'wipers' | 'brakes';
 export type PartGradeTier = 'OEM' | 'OES' | 'Aftermarket';
 

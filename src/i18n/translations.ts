@@ -54,26 +54,6 @@ export interface TranslationContent {
       title: string;
       description: string;
     }[];
-    driveBar: {
-      sourceBase: string;
-      sourceDrive: string;
-      signInPrompt: string;
-      signInBtn: string;
-      selectSheetBtn: string;
-      refreshBtn: string;
-      resetBtn: string;
-      signOutBtn: string;
-      pasteLabel: string;
-      pastePlaceholder: string;
-      loadUrlBtn: string;
-      connectedAs: string;
-      pickerTitle: string;
-      pickerEmpty: string;
-      pickerLoading: string;
-      pickerCancel: string;
-      syncSuccess: string;
-      syncError: string;
-    };
     filters: {
       brand: string;
       model: string;
@@ -338,26 +318,6 @@ export const TRANSLATIONS: Record<Language, TranslationContent> = {
             'Fornecimento contínuo de componentes de manutenção e assistência técnica dedicada para sua operação.',
         },
       ],
-      driveBar: {
-        sourceBase: 'Base Oficial JECA (Planilha Padrão)',
-        sourceDrive: 'Conectado ao Google Drive',
-        signInPrompt: 'Conecte sua conta Google para sincronizar diretamente com sua planilha no Google Drive.',
-        signInBtn: 'Entrar com Google',
-        selectSheetBtn: 'Selecionar Planilha do Drive',
-        refreshBtn: 'Atualizar Dados',
-        resetBtn: 'Restaurar Base Padrão',
-        signOutBtn: 'Desconectar',
-        pasteLabel: 'Ou informe o ID / URL da Planilha Google:',
-        pastePlaceholder: 'Cole o link do Google Sheets ou ID do arquivo...',
-        loadUrlBtn: 'Carregar',
-        connectedAs: 'Conta conectada',
-        pickerTitle: 'Selecionar Planilha ou CSV no Google Drive',
-        pickerEmpty: 'Nenhuma planilha ou arquivo CSV encontrado no seu Google Drive.',
-        pickerLoading: 'Carregando arquivos do Google Drive...',
-        pickerCancel: 'Cancelar',
-        syncSuccess: 'Inventário atualizado com sucesso a partir do Google Drive.',
-        syncError: 'Não foi possível ler a planilha selecionada. Verifique as permissões e tente novamente.',
-      },
       filters: {
         brand: 'Marca',
         model: 'Modelo',
@@ -662,26 +622,6 @@ export const TRANSLATIONS: Record<Language, TranslationContent> = {
           description: 'Suministro permanente de piezas de mantenimiento y respaldo técnico especializado.',
         },
       ],
-      driveBar: {
-        sourceBase: 'Catálogo Base Oficial (CSV)',
-        sourceDrive: 'Conectado a Google Drive',
-        signInPrompt: 'Conecta tu cuenta Google para sincronizar directamente con tu hoja de cálculo en Google Drive.',
-        signInBtn: 'Iniciar sesión con Google',
-        selectSheetBtn: 'Elegir Hoja de Drive',
-        refreshBtn: 'Actualizar Datos',
-        resetBtn: 'Restaurar Catálogo Base',
-        signOutBtn: 'Desconectar',
-        pasteLabel: 'O pega el enlace / ID de Google Sheets:',
-        pastePlaceholder: 'Pega URL de Google Sheets o ID del archivo...',
-        loadUrlBtn: 'Cargar',
-        connectedAs: 'Conectado como',
-        pickerTitle: 'Seleccionar Hoja o CSV en Google Drive',
-        pickerEmpty: 'No se encontraron hojas de cálculo o archivos CSV en tu Google Drive.',
-        pickerLoading: 'Cargando archivos desde Google Drive...',
-        pickerCancel: 'Cancelar',
-        syncSuccess: 'Inventario sincronizado correctamente desde Google Drive.',
-        syncError: 'No se pudo leer el archivo seleccionado. Verifica los permisos e intenta de nuevo.',
-      },
       filters: {
         brand: 'Marca',
         model: 'Modelo',
@@ -969,26 +909,6 @@ export const TRANSLATIONS: Record<Language, TranslationContent> = {
           description: '持续提供二手车对应的原厂/适配维修配件供应与远程技术支持。',
         },
       ],
-      driveBar: {
-        sourceBase: '当前数据源：官方示例表单 (CSV)',
-        sourceDrive: '当前数据源：Google Drive 实时同步',
-        signInPrompt: '登录 Google 账号后，可直接选择并同步您 Google Drive 中的实时库存表单。',
-        signInBtn: '使用 Google 账号登录',
-        selectSheetBtn: '从 Google Drive 选择表单',
-        refreshBtn: '刷新表单数据',
-        resetBtn: '恢复示例数据',
-        signOutBtn: '退出同步账号',
-        pasteLabel: '或直接输入 Google Sheets 链接 / 文件 ID：',
-        pastePlaceholder: '粘贴 Google 表格 URL 或文件 ID...',
-        loadUrlBtn: '读取表格',
-        connectedAs: '已连接账号',
-        pickerTitle: '从 Google Drive 选择车源表单或 CSV',
-        pickerEmpty: '您的 Google Drive 中暂无电子表格或 CSV 文件。',
-        pickerLoading: '正在读取 Google Drive 文件列表...',
-        pickerCancel: '取消',
-        syncSuccess: '已成功从 Google Drive 表单同步最新车源数据。',
-        syncError: '读取所选表单失败，请检查表格格式或访问权限后重试。',
-      },
       filters: {
         brand: '品牌',
         model: '车型',
@@ -1275,26 +1195,6 @@ export const TRANSLATIONS: Record<Language, TranslationContent> = {
           description: 'Continuous supply of compatible repair parts and ongoing technical assistance.',
         },
       ],
-      driveBar: {
-        sourceBase: 'Base Official Catalog (CSV)',
-        sourceDrive: 'Synced from Google Drive',
-        signInPrompt: 'Sign in with Google to connect directly to your Google Drive inventory spreadsheet.',
-        signInBtn: 'Sign in with Google',
-        selectSheetBtn: 'Select Drive Sheet',
-        refreshBtn: 'Refresh Data',
-        resetBtn: 'Reset Base Catalog',
-        signOutBtn: 'Disconnect',
-        pasteLabel: 'Or paste Google Sheets URL / File ID:',
-        pastePlaceholder: 'Paste Google Sheets link or file ID...',
-        loadUrlBtn: 'Load',
-        connectedAs: 'Connected as',
-        pickerTitle: 'Select Spreadsheet or CSV from Google Drive',
-        pickerEmpty: 'No spreadsheets or CSV files found in your Google Drive.',
-        pickerLoading: 'Loading files from Google Drive...',
-        pickerCancel: 'Cancel',
-        syncSuccess: 'Inventory synced successfully from Google Drive.',
-        syncError: 'Unable to read the selected sheet. Please check permissions and try again.',
-      },
       filters: {
         brand: 'Brand',
         model: 'Model',

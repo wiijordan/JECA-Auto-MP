@@ -1,100 +1,12 @@
-import { initializeApp, getApps } from 'firebase/app';
-import {
-  getAuth,
-  signInWithPopup,
-  GoogleAuthProvider,
-  onAuthStateChanged,
-  User,
-} from 'firebase/auth';
 import firebaseConfig from '../../firebase-applet-config.json';
-import { DriveFileSummary, RawPowertrainType, UsedVehicle } from '../types';
+import { RawPowertrainType, UsedVehicle } from '../types';
 
 export const DRIVE_VEHICLE_IMAGES_FOLDER_ID = '1VlllJkazIP5idFTVTZsHqHYjoLUjDNy9';
 
 const SUV_IMAGE_CITY = '/src/assets/images/used_car_suv_metallic_1796287062645.jpg';
 const SUV_IMAGE_ADVENTURE = '/src/assets/images/used_car_adventure_silver_1796287061931.jpg';
 
-const app = getApps().length > 0 ? getApps()[0] : initializeApp(firebaseConfig);
-const auth = getAuth(app);
-
-export const SCOPES = [
-  'https://www.googleapis.com/auth/drive.readonly',
-  'https://www.googleapis.com/auth/spreadsheets.readonly',
-];
-
-const provider = new GoogleAuthProvider();
-SCOPES.forEach((scope) => provider.addScope(scope));
-
-let isSigningIn = false;
-let cachedAccessToken: string | null = null;
-const driveBlobUrlCache = new Map<string, string>();
 const publicWikiImageCache = new Map<string, string>();
-
-export const initAuth = (
-  onAuthSuccess?: (user: User, token: string) => void,
-  onAuthFailure?: () => void
-) => {
-  return onAuthStateChanged(auth, (user: User | null) => {
-    if (user && cachedAccessToken) {
-      onAuthSuccess?.(user, cachedAccessToken);
-    } else if (!isSigningIn) {
-      if (!user) {
-        cachedAccessToken = null;
-      }
-      onAuthFailure?.();
-    }
-  });
-};
-
-export const googleSignIn = async (): Promise<{ user: User; accessToken: string } | null> => {
-  try {
-    isSigningIn = true;
-    const result = await signInWithPopup(auth, provider);
-    const credential = GoogleAuthProvider.credentialFromResult(result);
-    if (!credential?.accessToken) {
-      throw new Error('Failed to acquire Google Workspace access token');
-    }
-    cachedAccessToken = credential.accessToken;
-    return { user: result.user, accessToken: cachedAccessToken };
-  } finally {
-    isSigningIn = false;
-  }
-};
-
-export const getAccessToken = (): string | null => cachedAccessToken;
-
-export const logoutGoogle = async () => {
-  await auth.signOut();
-  cachedAccessToken = null;
-};
-
-export async function listDriveSpreadsheets(accessToken: string): Promise<DriveFileSummary[]> {
-  const query = encodeURIComponent(
-    "trashed = false and (mimeType = 'application/vnd.google-apps.spreadsheet' or mimeType = 'text/csv')"
-  );
-  const fields = encodeURIComponent('files(id,name,mimeType,modifiedTime)');
-  const url = `https://www.googleapis.com/drive/v3/files?q=${query}&fields=${fields}&orderBy=modifiedTime desc&pageSize=30`;
-
-  const response = await fetch(url, {
-    headers: { Authorization: `Bearer ${accessToken}` },
-  });
-
-  if (!response.ok) {
-    throw new Error(`Drive API error (${response.status})`);
-  }
-
-  const data = await response.json();
-  return (data.files ?? []) as DriveFileSummary[];
-}
-
-export function extractSpreadsheetId(input: string): string | null {
-  const trimmed = input.trim();
-  if (!trimmed) return null;
-  const match = trimmed.match(/\/d\/([a-zA-Z0-9-_]+)/);
-  if (match?.[1]) return match[1];
-  if (/^[a-zA-Z0-9-_]{20,}$/.test(trimmed)) return trimmed;
-  return null;
-}
 
 /**
  * RFC-4180 compliant CSV parser supporting multi-line quoted cells.
@@ -424,22 +336,15 @@ export async function lookupPublicVehicleImageFromCommons(
 }
 
 export function clearVehicleMediaCaches(): void {
-  for (const url of driveBlobUrlCache.values()) {
-    if (url.startsWith('blob:')) {
-      URL.revokeObjectURL(url);
-    }
-  }
-  driveBlobUrlCache.clear();
   publicWikiImageCache.clear();
 }
 
 /**
- * Matches vehicle serial numbers against subfolders inside Google Drive folder `1VlllJkazIP5idFTVTZsHqHYjoLUjDNy9`
- * and selects the first image inside each matched subfolder.
+ * Matches vehicle serial numbers against subfolders inside public Google Drive folder `1VlllJkazIP5idFTVTZsHqHYjoLUjDNy9`
+ * and selects the first image inside each matched subfolder without requiring visitor login.
  */
 export async function resolveDriveFolderImagesBySerial(
   vehicles: UsedVehicle[],
-  accessToken?: string | null,
   forceRefresh = false
 ): Promise<Record<string, string>> {
   if (forceRefresh) {
@@ -449,17 +354,14 @@ export async function resolveDriveFolderImagesBySerial(
   const serialSet = new Set(vehicles.map((v) => v.serialNumber.trim()).filter(Boolean));
   if (serialSet.size === 0) return {};
 
-  const authHeaders: Record<string, string> = accessToken
-    ? { Authorization: `Bearer ${accessToken}` }
-    : {};
-  const apiKeyParam = accessToken ? '' : `&key=${encodeURIComponent(firebaseConfig.apiKey)}`;
+  const apiKeyParam = `&key=${encodeURIComponent(firebaseConfig.apiKey)}`;
 
   try {
     const folderQuery = encodeURIComponent(
       `'${DRIVE_VEHICLE_IMAGES_FOLDER_ID}' in parents and mimeType = 'application/vnd.google-apps.folder' and trashed = false`
     );
     const foldersUrl = `https://www.googleapis.com/drive/v3/files?q=${folderQuery}&fields=files(id,name)&pageSize=100${apiKeyParam}`;
-    const foldersRes = await fetch(foldersUrl, { headers: authHeaders, cache: 'no-store' });
+    const foldersRes = await fetch(foldersUrl, { cache: 'no-store' });
     if (!foldersRes.ok) return {};
 
     const foldersData = await foldersRes.json();
@@ -477,7 +379,7 @@ export async function resolveDriveFolderImagesBySerial(
             `'${folder.id}' in parents and mimeType contains 'image/' and trashed = false`
           );
           const imgUrl = `https://www.googleapis.com/drive/v3/files?q=${imgQuery}&orderBy=name&pageSize=1&fields=files(id,name,thumbnailLink)${apiKeyParam}`;
-          const imgRes = await fetch(imgUrl, { headers: authHeaders, cache: 'no-store' });
+          const imgRes = await fetch(imgUrl, { cache: 'no-store' });
           if (!imgRes.ok) return;
 
           const imgData = await imgRes.json();
@@ -485,24 +387,6 @@ export async function resolveDriveFolderImagesBySerial(
             | { id: string; name: string; thumbnailLink?: string }
             | undefined;
           if (!firstImg?.id) return;
-
-          if (accessToken) {
-            if (!forceRefresh && driveBlobUrlCache.has(firstImg.id)) {
-              serialToImageUrl[serial] = driveBlobUrlCache.get(firstImg.id)!;
-              return;
-            }
-            const mediaRes = await fetch(
-              `https://www.googleapis.com/drive/v3/files/${firstImg.id}?alt=media`,
-              { headers: authHeaders, cache: 'no-store' }
-            );
-            if (mediaRes.ok) {
-              const blob = await mediaRes.blob();
-              const objUrl = URL.createObjectURL(blob);
-              driveBlobUrlCache.set(firstImg.id, objUrl);
-              serialToImageUrl[serial] = objUrl;
-              return;
-            }
-          }
 
           serialToImageUrl[serial] =
             firstImg.thumbnailLink?.replace(/=s\d+$/, '=s1000') ||
@@ -615,38 +499,4 @@ export function mapMatrixToVehicles(matrix: string[][]): UsedVehicle[] {
   }
 
   return vehicles;
-}
-
-export async function fetchVehiclesFromDriveFile(
-  fileId: string,
-  mimeType: string,
-  accessToken: string
-): Promise<UsedVehicle[]> {
-  if (mimeType === 'text/csv') {
-    const res = await fetch(`https://www.googleapis.com/drive/v3/files/${fileId}?alt=media`, {
-      headers: { Authorization: `Bearer ${accessToken}` },
-      cache: 'no-store',
-    });
-    if (!res.ok) throw new Error(`Drive file download error (${res.status})`);
-    const csvText = await res.text();
-    return mapMatrixToVehicles(parseCsvMatrix(csvText));
-  }
-
-  const metaRes = await fetch(
-    `https://sheets.googleapis.com/v4/spreadsheets/${fileId}?fields=sheets.properties.title`,
-    { headers: { Authorization: `Bearer ${accessToken}` }, cache: 'no-store' }
-  );
-  if (!metaRes.ok) throw new Error(`Sheets metadata error (${metaRes.status})`);
-  const metaJson = await metaRes.json();
-  const firstSheetTitle: string | undefined = metaJson?.sheets?.[0]?.properties?.title;
-  if (!firstSheetTitle) throw new Error('No tabs found in spreadsheet');
-
-  const valuesRes = await fetch(
-    `https://sheets.googleapis.com/v4/spreadsheets/${fileId}/values/${encodeURIComponent(firstSheetTitle)}`,
-    { headers: { Authorization: `Bearer ${accessToken}` }, cache: 'no-store' }
-  );
-  if (!valuesRes.ok) throw new Error(`Sheets values error (${valuesRes.status})`);
-  const valuesJson = await valuesRes.json();
-  const matrix = (valuesJson.values ?? []) as string[][];
-  return mapMatrixToVehicles(matrix);
 }

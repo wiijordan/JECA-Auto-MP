@@ -1,10 +1,7 @@
-import { User } from 'firebase/auth';
 import {
   ArrowRight,
   Check,
   ExternalLink,
-  FileSpreadsheet,
-  FolderOpen,
   Plus,
   RefreshCw,
   RotateCcw,
@@ -37,19 +34,12 @@ import {
   fetchLiveCnyToUsdRate,
 } from '../services/exchangeRate';
 import {
-  extractSpreadsheetId,
-  fetchVehiclesFromDriveFile,
-  getAccessToken,
-  googleSignIn,
-  initAuth,
-  listDriveSpreadsheets,
-  logoutGoogle,
   lookupPublicVehicleImageFromCommons,
   mapMatrixToVehicles,
   parseCsvMatrix,
   resolveDriveFolderImagesBySerial,
 } from '../services/googleDrive';
-import { DriveFileSummary, InquiryContext, Language, UsedVehicle } from '../types';
+import { InquiryContext, Language, UsedVehicle } from '../types';
 import { PreOrderModal } from './PreOrderModal';
 
 interface UsedCarsPageProps {
@@ -68,19 +58,6 @@ export function UsedCarsPage({ language, copy, onOpenInquiry }: UsedCarsPageProp
   const [driveImageOverrides, setDriveImageOverrides] = useState<Record<string, string>>({});
   const [commonsImageOverrides, setCommonsImageOverrides] = useState<Record<string, string>>({});
 
-  // Google Drive Auth & Sync State (in-memory token only)
-  const [needsAuth, setNeedsAuth] = useState(true);
-  const [googleUser, setGoogleUser] = useState<User | null>(null);
-  const [isLoggingIn, setIsLoggingIn] = useState(false);
-  const [activeDriveFile, setActiveDriveFile] = useState<DriveFileSummary | null>(null);
-  const [driveFiles, setDriveFiles] = useState<DriveFileSummary[]>([]);
-  const [isPickerOpen, setIsPickerOpen] = useState(false);
-  const [isLoadingFiles, setIsLoadingFiles] = useState(false);
-  const [isSyncingSheet, setIsSyncingSheet] = useState(false);
-  const [sheetUrlInput, setSheetUrlInput] = useState('');
-  const [syncMessage, setSyncMessage] = useState<{ type: 'success' | 'error'; text: string } | null>(
-    null
-  );
   const [fxRate, setFxRate] = useState<ExchangeRateState>({
     cnyToUsd: 0.138,
     usdToCny: 7.2464,
@@ -109,47 +86,31 @@ export function UsedCarsPage({ language, copy, onOpenInquiry }: UsedCarsPageProp
     }
   };
 
-  const runFullInventoryRefresh = async (reason: 'daily_1800' | 'manual') => {
+  const runFullInventoryRefresh = async (_reason: 'daily_1800' | 'manual') => {
     setIsRefreshingInventory(true);
     try {
       const fxPromise = refreshFxRate();
-      const token = getAccessToken();
       let nextVehicles: UsedVehicle[] = INITIAL_USED_VEHICLES;
 
-      if (activeDriveFile && token) {
-        const parsed = await fetchVehiclesFromDriveFile(
-          activeDriveFile.id,
-          activeDriveFile.mimeType,
-          token
-        );
-        if (parsed.length > 0) {
-          nextVehicles = parsed;
-          setVehicles(parsed);
-          if (reason === 'manual') {
-            setSyncMessage({ type: 'success', text: copy.driveBar.syncSuccess });
+      try {
+        const res = await fetch('/api/inventory/refresh', {
+          method: 'POST',
+          cache: 'no-store',
+        });
+        if (res.ok) {
+          const payload = (await res.json()) as { csvText?: string | null };
+          if (payload.csvText) {
+            const parsed = mapMatrixToVehicles(parseCsvMatrix(payload.csvText));
+            if (parsed.length > 0) nextVehicles = parsed;
           }
         }
-      } else {
-        try {
-          const res = await fetch('/api/inventory/refresh', {
-            method: 'POST',
-            cache: 'no-store',
-          });
-          if (res.ok) {
-            const payload = (await res.json()) as { csvText?: string | null };
-            if (payload.csvText) {
-              const parsed = mapMatrixToVehicles(parseCsvMatrix(payload.csvText));
-              if (parsed.length > 0) nextVehicles = parsed;
-            }
-          }
-        } catch {
-          // Retain local catalog if server refresh endpoint is unreachable
-        }
-        setVehicles(nextVehicles);
+      } catch {
+        // Retain local catalog if server refresh endpoint is unreachable
       }
+      setVehicles(nextVehicles);
 
       setCommonsImageOverrides({});
-      const freshImages = await resolveDriveFolderImagesBySerial(nextVehicles, token, true);
+      const freshImages = await resolveDriveFolderImagesBySerial(nextVehicles, true);
       setDriveImageOverrides(freshImages);
       markDailyRefreshCompleted(18, 0);
       await fxPromise;
@@ -200,31 +161,18 @@ export function UsedCarsPage({ language, copy, onOpenInquiry }: UsedCarsPageProp
     window.addEventListener('focus', handleWakeCheck);
     document.addEventListener('visibilitychange', handleWakeCheck);
 
-    const unsubscribe = initAuth(
-      (user) => {
-        setGoogleUser(user);
-        setNeedsAuth(false);
-      },
-      () => {
-        setGoogleUser(null);
-        setNeedsAuth(true);
-      }
-    );
-
     return () => {
       if (timerId !== null) window.clearTimeout(timerId);
       window.removeEventListener('focus', handleWakeCheck);
       document.removeEventListener('visibilitychange', handleWakeCheck);
-      unsubscribe();
     };
   }, []);
 
-  // Priority 1: Match serial numbers in Drive image folder; Priority 2: public Commons fallback for custom models
+  // Priority 1: Match serial numbers in public Drive image folder; Priority 2: public Commons fallback for custom models
   useEffect(() => {
     let cancelled = false;
-    const token = getAccessToken();
 
-    resolveDriveFolderImagesBySerial(vehicles, token).then((matched) => {
+    resolveDriveFolderImagesBySerial(vehicles).then((matched) => {
       if (!cancelled && Object.keys(matched).length > 0) {
         setDriveImageOverrides((prev) => ({ ...prev, ...matched }));
       }
@@ -254,7 +202,7 @@ export function UsedCarsPage({ language, copy, onOpenInquiry }: UsedCarsPageProp
     return () => {
       cancelled = true;
     };
-  }, [vehicles, googleUser]);
+  }, [vehicles]);
 
   const resolveVehicleImage = (vehicle: UsedVehicle) =>
     driveImageOverrides[vehicle.serialNumber] ||
@@ -265,113 +213,6 @@ export function UsedCarsPage({ language, copy, onOpenInquiry }: UsedCarsPageProp
     setSelectedVehicleIds((prev) =>
       prev.includes(vehicleId) ? prev.filter((id) => id !== vehicleId) : [...prev, vehicleId]
     );
-  };
-
-  const handleGoogleLogin = async () => {
-    setIsLoggingIn(true);
-    setSyncMessage(null);
-    try {
-      const result = await googleSignIn();
-      if (result) {
-        setGoogleUser(result.user);
-        setNeedsAuth(false);
-      }
-    } catch {
-      setSyncMessage({ type: 'error', text: copy.driveBar.syncError });
-    } finally {
-      setIsLoggingIn(false);
-    }
-  };
-
-  const handleGoogleLogout = async () => {
-    await logoutGoogle();
-    setGoogleUser(null);
-    setNeedsAuth(true);
-    setActiveDriveFile(null);
-    setDriveFiles([]);
-    setVehicles(INITIAL_USED_VEHICLES);
-    setSyncMessage(null);
-  };
-
-  const handleOpenDrivePicker = async () => {
-    const token = getAccessToken();
-    if (!token) {
-      setNeedsAuth(true);
-      return;
-    }
-    setIsPickerOpen(true);
-    setIsLoadingFiles(true);
-    setSyncMessage(null);
-    try {
-      const files = await listDriveSpreadsheets(token);
-      setDriveFiles(files);
-    } catch {
-      setSyncMessage({ type: 'error', text: copy.driveBar.syncError });
-    } finally {
-      setIsLoadingFiles(false);
-    }
-  };
-
-  const handleSelectDriveFile = async (file: DriveFileSummary, forceImages = false) => {
-    const token = getAccessToken();
-    if (!token) {
-      setNeedsAuth(true);
-      return;
-    }
-    setIsPickerOpen(false);
-    setIsSyncingSheet(true);
-    setSyncMessage(null);
-    try {
-      const parsed = await fetchVehiclesFromDriveFile(file.id, file.mimeType, token);
-      if (parsed.length === 0) {
-        setSyncMessage({ type: 'error', text: copy.driveBar.syncError });
-      } else {
-        setVehicles(parsed);
-        setActiveDriveFile(file);
-        setSyncMessage({ type: 'success', text: copy.driveBar.syncSuccess });
-        markDailyRefreshCompleted(18, 0);
-        if (forceImages) {
-          setCommonsImageOverrides({});
-          const freshImages = await resolveDriveFolderImagesBySerial(parsed, token, true);
-          setDriveImageOverrides(freshImages);
-        }
-        resetFilters();
-      }
-    } catch {
-      setSyncMessage({ type: 'error', text: copy.driveBar.syncError });
-    } finally {
-      setIsSyncingSheet(false);
-    }
-  };
-
-  const handleLoadByUrl = async () => {
-    const token = getAccessToken();
-    if (!token) {
-      setNeedsAuth(true);
-      return;
-    }
-    const id = extractSpreadsheetId(sheetUrlInput);
-    if (!id) {
-      setSyncMessage({ type: 'error', text: copy.driveBar.syncError });
-      return;
-    }
-    await handleSelectDriveFile({
-      id,
-      name: `Google Sheet (${id.slice(0, 8)}...)`,
-      mimeType: 'application/vnd.google-apps.spreadsheet',
-    });
-  };
-
-  const handleRefreshDrive = async () => {
-    if (!activeDriveFile) return;
-    await handleSelectDriveFile(activeDriveFile, true);
-  };
-
-  const handleResetToBase = () => {
-    setActiveDriveFile(null);
-    setVehicles(INITIAL_USED_VEHICLES);
-    setSyncMessage(null);
-    resetFilters();
   };
 
   const resetFilters = () => {
@@ -521,145 +362,6 @@ export function UsedCarsPage({ language, copy, onOpenInquiry }: UsedCarsPageProp
         </div>
       </section>
 
-      {/* Google Drive / Sheets Sync Bar */}
-      <section className="rounded-xl bg-[#121215] border border-zinc-800/80 p-5 sm:p-6 space-y-4">
-        <div className="flex flex-col lg:flex-row lg:items-center justify-between gap-4">
-          <div className="space-y-1">
-            <div className="flex items-center gap-2 text-sm font-medium text-zinc-100">
-              <FileSpreadsheet className="w-4 h-4 text-zinc-400 shrink-0" />
-              <span>
-                {activeDriveFile
-                  ? `${copy.driveBar.sourceDrive}: ${activeDriveFile.name}`
-                  : copy.driveBar.sourceBase}
-              </span>
-            </div>
-            <p className="text-xs text-zinc-400">
-              {needsAuth
-                ? copy.driveBar.signInPrompt
-                : `${copy.driveBar.connectedAs}: ${googleUser?.email ?? googleUser?.displayName ?? 'Google'}`}
-            </p>
-          </div>
-
-          <div className="flex flex-wrap items-center gap-2.5">
-            {needsAuth ? (
-              <button
-                type="button"
-                onClick={handleGoogleLogin}
-                disabled={isLoggingIn}
-                className="gsi-material-button"
-              >
-                <div className="gsi-material-button-content-wrapper">
-                  <div className="gsi-material-button-icon">
-                    <svg
-                      version="1.1"
-                      xmlns="http://www.w3.org/2000/svg"
-                      viewBox="0 0 48 48"
-                      style={{ display: 'block' }}
-                    >
-                      <path
-                        fill="#EA4335"
-                        d="M24 9.5c3.54 0 6.71 1.22 9.21 3.6l6.85-6.85C35.9 2.38 30.47 0 24 0 14.62 0 6.51 5.38 2.56 13.22l7.98 6.19C12.43 13.72 17.74 9.5 24 9.5z"
-                      />
-                      <path
-                        fill="#4285F4"
-                        d="M46.98 24.55c0-1.57-.15-3.09-.38-4.55H24v9.02h12.94c-.58 2.96-2.26 5.48-4.78 7.18l7.73 6c4.51-4.18 7.09-10.36 7.09-17.65z"
-                      />
-                      <path
-                        fill="#FBBC05"
-                        d="M10.53 28.59c-.48-1.45-.76-2.99-.76-4.59s.27-3.14.76-4.59l-7.98-6.19C.92 16.46 0 20.12 0 24c0 3.88.92 7.54 2.56 10.78l7.97-6.19z"
-                      />
-                      <path
-                        fill="#34A853"
-                        d="M24 48c6.48 0 11.93-2.13 15.89-5.81l-7.73-6c-2.15 1.45-4.92 2.3-8.16 2.3-6.26 0-11.57-4.22-13.47-9.91l-7.98 6.19C6.51 42.62 14.62 48 24 48z"
-                      />
-                      <path fill="none" d="M0 0h48v48H0z" />
-                    </svg>
-                  </div>
-                  <span className="gsi-material-button-contents">{copy.driveBar.signInBtn}</span>
-                </div>
-              </button>
-            ) : (
-              <>
-                <button
-                  type="button"
-                  onClick={handleOpenDrivePicker}
-                  disabled={isSyncingSheet}
-                  className="inline-flex items-center gap-2 px-4 py-2 rounded-md bg-zinc-100 hover:bg-white text-zinc-950 text-xs font-semibold transition-colors whitespace-nowrap shrink-0 cursor-pointer"
-                >
-                  <FolderOpen className="w-3.5 h-3.5" />
-                  <span>{copy.driveBar.selectSheetBtn}</span>
-                </button>
-                {activeDriveFile && (
-                  <>
-                    <button
-                      type="button"
-                      onClick={handleRefreshDrive}
-                      disabled={isSyncingSheet}
-                      className="inline-flex items-center gap-1.5 px-3.5 py-2 rounded-md bg-zinc-900 hover:bg-zinc-800 border border-zinc-700 text-zinc-200 text-xs font-medium transition-colors whitespace-nowrap shrink-0 cursor-pointer"
-                    >
-                      <RefreshCw className={`w-3.5 h-3.5 ${isSyncingSheet ? 'animate-spin' : ''}`} />
-                      <span>{copy.driveBar.refreshBtn}</span>
-                    </button>
-                    <button
-                      type="button"
-                      onClick={handleResetToBase}
-                      className="inline-flex items-center gap-1.5 px-3.5 py-2 rounded-md border border-zinc-800 text-zinc-300 hover:text-white text-xs font-medium transition-colors whitespace-nowrap shrink-0 cursor-pointer"
-                    >
-                      <RotateCcw className="w-3.5 h-3.5" />
-                      <span>{copy.driveBar.resetBtn}</span>
-                    </button>
-                  </>
-                )}
-                <button
-                  type="button"
-                  onClick={handleGoogleLogout}
-                  className="px-3 py-2 text-xs text-zinc-400 hover:text-zinc-100 transition-colors whitespace-nowrap shrink-0 cursor-pointer"
-                >
-                  {copy.driveBar.signOutBtn}
-                </button>
-              </>
-            )}
-          </div>
-        </div>
-
-        {!needsAuth && (
-          <div className="pt-3 border-t border-zinc-800/80 flex flex-col sm:flex-row sm:items-center gap-2.5">
-            <label className="text-xs text-zinc-400 whitespace-nowrap shrink-0">
-              {copy.driveBar.pasteLabel}
-            </label>
-            <div className="flex-1 flex items-center gap-2">
-              <input
-                type="text"
-                value={sheetUrlInput}
-                onChange={(e) => setSheetUrlInput(e.target.value)}
-                placeholder={copy.driveBar.pastePlaceholder}
-                className="flex-1 px-3 py-1.5 rounded-md bg-zinc-950 border border-zinc-800 text-xs text-zinc-100 focus:outline-none focus:border-zinc-500"
-              />
-              <button
-                type="button"
-                onClick={handleLoadByUrl}
-                disabled={isSyncingSheet || !sheetUrlInput.trim()}
-                className="px-3.5 py-1.5 rounded-md bg-zinc-800 hover:bg-zinc-700 text-zinc-100 text-xs font-medium disabled:opacity-50 transition-colors whitespace-nowrap shrink-0 cursor-pointer"
-              >
-                {copy.driveBar.loadUrlBtn}
-              </button>
-            </div>
-          </div>
-        )}
-
-        {syncMessage && (
-          <div
-            className={`text-xs px-3 py-2 rounded-md border ${
-              syncMessage.type === 'success'
-                ? 'bg-zinc-900 border-zinc-700 text-zinc-200'
-                : 'bg-red-950/40 border-red-900/70 text-red-200'
-            }`}
-          >
-            {syncMessage.text}
-          </div>
-        )}
-      </section>
-
       {/* 6-Dimension Inventory Filter Bar */}
       <section className="space-y-4">
         <div className="rounded-xl bg-[#121215] border border-zinc-800/80 p-5 space-y-4">
@@ -806,11 +508,11 @@ export function UsedCarsPage({ language, copy, onOpenInquiry }: UsedCarsPageProp
               <button
                 type="button"
                 onClick={() => runFullInventoryRefresh('manual')}
-                disabled={isRefreshingInventory || isSyncingSheet}
+                disabled={isRefreshingInventory}
                 className="inline-flex items-center gap-1.5 text-zinc-400 hover:text-zinc-100 transition-colors cursor-pointer disabled:opacity-50"
               >
                 <RefreshCw
-                  className={`w-3 h-3 ${isRefreshingInventory || isSyncingSheet ? 'animate-spin' : ''}`}
+                  className={`w-3 h-3 ${isRefreshingInventory ? 'animate-spin' : ''}`}
                 />
                 <span>{copy.fx.refreshInventoryBtn}</span>
               </button>
@@ -964,69 +666,6 @@ export function UsedCarsPage({ language, copy, onOpenInquiry }: UsedCarsPageProp
           </div>
         )}
       </section>
-
-      {/* Google Drive File Picker Modal */}
-      {isPickerOpen && (
-        <div
-          className="fixed inset-0 z-50 flex items-center justify-center p-4 bg-black/80 backdrop-blur-sm"
-          role="dialog"
-          aria-modal="true"
-        >
-          <div className="relative w-full max-w-lg rounded-xl bg-[#121215] border border-zinc-800 p-6 shadow-2xl space-y-4">
-            <div className="flex items-center justify-between">
-              <h3 className="font-display text-lg font-semibold text-zinc-100">
-                {copy.driveBar.pickerTitle}
-              </h3>
-              <button
-                type="button"
-                onClick={() => setIsPickerOpen(false)}
-                className="w-8 h-8 inline-flex items-center justify-center rounded-md text-zinc-400 hover:text-zinc-100 hover:bg-zinc-800 cursor-pointer"
-              >
-                <X className="w-4 h-4" />
-              </button>
-            </div>
-
-            {isLoadingFiles ? (
-              <div className="py-10 text-center text-sm text-zinc-400">
-                {copy.driveBar.pickerLoading}
-              </div>
-            ) : driveFiles.length === 0 ? (
-              <div className="py-10 text-center text-sm text-zinc-400">
-                {copy.driveBar.pickerEmpty}
-              </div>
-            ) : (
-              <div className="max-h-72 overflow-y-auto divide-y divide-zinc-800/80 border border-zinc-800 rounded-lg">
-                {driveFiles.map((file) => (
-                  <button
-                    key={file.id}
-                    type="button"
-                    onClick={() => handleSelectDriveFile(file)}
-                    className="w-full text-left px-4 py-3 hover:bg-zinc-900 flex items-center justify-between gap-3 transition-colors cursor-pointer"
-                  >
-                    <div className="min-w-0">
-                      <p className="text-sm font-medium text-zinc-100 truncate">{file.name}</p>
-                      <p className="text-xs font-mono text-zinc-500 truncate">
-                        {file.mimeType === 'text/csv' ? 'CSV' : 'Google Sheets'}
-                      </p>
-                    </div>
-                    <ArrowRight className="w-4 h-4 text-zinc-500 shrink-0" />
-                  </button>
-                ))}
-              </div>
-            )}
-
-            <div className="flex justify-end pt-2">
-              <button
-                type="button"
-                onClick={() => setIsPickerOpen(false)}
-                className="px-4 py-2 rounded-md border border-zinc-700 text-xs font-medium text-zinc-300 hover:text-white cursor-pointer"
-              >
-                {copy.driveBar.pickerCancel}
-              </button>
-            </div>
-          </div>
-        </div>
-      )}
 
       {/* Vehicle Inspection & Quote Detail Modal */}
       {selectedVehicle && (
