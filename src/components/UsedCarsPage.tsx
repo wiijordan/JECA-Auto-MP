@@ -6,6 +6,7 @@ import {
   ShoppingBag,
 } from 'lucide-react';
 import { useEffect, useMemo, useRef, useState } from 'react';
+import { BUNDLED_DRIVE_IMAGES } from '../data/driveCacheSeed';
 import {
   buildVehicleModels,
   INITIAL_VEHICLE_MODELS,
@@ -65,10 +66,19 @@ export function UsedCarsPage({ language, copy, onOpenInquiry }: UsedCarsPageProp
   const [selectedVehiclesMap, setSelectedVehiclesMap] = useState<Record<string, UsedVehicle>>({});
   const [isPreOrderOpen, setIsPreOrderOpen] = useState(false);
 
-  // Drive image overrides keyed by Model ID from folder 18JvRZYeKeyPEsyMr7MUqNhdst9aS4FoF
-  const [driveImageOverrides, setDriveImageOverrides] = useState<Record<string, string>>({});
-  const [driveDirectImageOverrides, setDriveDirectImageOverrides] = useState<Record<string, string>>({});
-  const [driveIndexHydrated, setDriveIndexHydrated] = useState(false);
+  // Seeded synchronously from bundled /public/drive-cache/ for instant, offline-safe production display;
+  // server /api/inventory overlays newer URLs only when Google Drive content actually changes.
+  const [driveImageOverrides, setDriveImageOverrides] = useState<Record<string, string>>(() =>
+    Object.fromEntries(Object.entries(BUNDLED_DRIVE_IMAGES).map(([id, entry]) => [id, entry.staticUrl]))
+  );
+  const [driveDirectImageOverrides, setDriveDirectImageOverrides] = useState<Record<string, string>>(() =>
+    Object.fromEntries(
+      Object.entries(BUNDLED_DRIVE_IMAGES).map(([id, entry]) => [id, entry.directFallbackUrl])
+    )
+  );
+  const [driveIndexHydrated, setDriveIndexHydrated] = useState(
+    () => Object.keys(BUNDLED_DRIVE_IMAGES).length > 0
+  );
 
   const [fxRate, setFxRate] = useState<ExchangeRateState>({
     cnyToUsd: 0.138,
@@ -675,7 +685,8 @@ export function UsedCarsPage({ language, copy, onOpenInquiry }: UsedCarsPageProp
                           handleVehicleImageError(
                             ev,
                             driveDirectImageOverrides[model.id],
-                            model.fallbackImageUrl
+                            model.fallbackImageUrl,
+                            BUNDLED_DRIVE_IMAGES[model.id]?.staticUrl
                           )
                         }
                         className="w-full h-full object-cover transition-transform duration-500 ease-out group-hover:scale-[1.03]"

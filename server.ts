@@ -284,6 +284,17 @@ interface ParsedModelSpecSheet {
   categories: ParsedSpecCategoryGroup[];
 }
 
+interface CacheSyncSummary {
+  imagesUpdated: number;
+  imagesUnchanged: number;
+  specsUpdated: number;
+  specsUnchanged: number;
+  keyFeaturesUpdated: boolean;
+  bundledSeedLoaded: boolean;
+  bundledVersion: number;
+  checkedAt: string;
+}
+
 interface InventorySyncState {
   lastRefreshedAt: string;
   nextScheduledRefreshAt: string;
@@ -298,7 +309,10 @@ interface InventorySyncState {
   driveImages: Record<string, string>;
   driveImageDirectUrls: Record<string, string>;
   driveImageFileIds: Record<string, string>;
+  driveImageHashes: Record<string, string>;
   specSheetIds: string[];
+  driveSpecHashes: Record<string, string>;
+  syncSummary: CacheSyncSummary;
 }
 
 function getTimeZoneWallParts(date: Date, timeZone: string) {
@@ -392,11 +406,23 @@ const inventorySyncState: InventorySyncState = {
   driveImages: {},
   driveImageDirectUrls: {},
   driveImageFileIds: {},
+  driveImageHashes: {},
   specSheetIds: [],
+  driveSpecHashes: {},
+  syncSummary: {
+    imagesUpdated: 0,
+    imagesUnchanged: 0,
+    specsUpdated: 0,
+    specsUnchanged: 0,
+    keyFeaturesUpdated: false,
+    bundledSeedLoaded: false,
+    bundledVersion: 0,
+    checkedAt: '',
+  },
 };
 
 let driveSpecSheetMap: Record<string, DriveSpecSheetRef> = {};
-const parsedSpecSheetCache: Record<string, { fetchedAt: number; data: ParsedModelSpecSheet }> = {};
+const parsedSpecSheetCache: Record<string, { fetchedAt: number; contentHash: string; data: ParsedModelSpecSheet }> = {};
 const SPEC_CACHE_TTL_MS = 1000 * 60 * 30;
 const DRIVE_SCAN_CONCURRENCY = 5;
 const DRIVE_CACHE_DIR = path.join(os.tmpdir(), 'jeca-auto-drive-cache');
@@ -404,11 +430,78 @@ const DRIVE_IMAGES_CACHE_DIR = path.join(DRIVE_CACHE_DIR, 'images');
 const DRIVE_SPECS_CACHE_DIR = path.join(DRIVE_CACHE_DIR, 'specs');
 const DRIVE_MANIFEST_FILE = path.join(DRIVE_CACHE_DIR, 'manifest.json');
 
+interface BundledSeedImageMeta {
+  modelId: string;
+  fileId: string;
+  ext: string;
+  contentType: string;
+  hash: string;
+  size: number;
+  staticUrl: string;
+  directFallbackUrl: string;
+  updatedAt: string;
+}
+
+interface BundledSeedSpecMeta {
+  modelId: string;
+  sheetId: string;
+  title: string;
+  sheetUrl: string;
+  contentHash: string;
+  staticUrl: string;
+  verifiedAt: string;
+  updatedAt: string;
+}
+
+interface BundledSeedManifest {
+  version: number;
+  savedAt: number;
+  lastRefreshedAt: string;
+  keyFeaturesHash?: string;
+  images?: Record<string, BundledSeedImageMeta>;
+  specs?: Record<string, BundledSeedSpecMeta>;
+}
+
+const bundledImageByFileId = new Map<string, { filePath: string; contentType: string; hash: string; staticUrl: string; modelId: string }>();
+const bundledImageByModelId = new Map<string, { fileId: string; filePath: string; contentType: string; hash: string; staticUrl: string }>();
+let keyFeaturesContentHash = '';
+
+function resolveBundledCacheDir(): string | null {
+  const candidates = [
+    path.resolve(__dirname, 'dist', 'drive-cache'),
+    path.resolve(__dirname, 'public', 'drive-cache'),
+  ];
+  for (const dir of candidates) {
+    if (fs.existsSync(path.join(dir, 'manifest.json'))) {
+      return dir;
+    }
+  }
+  return null;
+}
+
+function sha1Hex(input: Buffer | string): string {
+  return crypto.createHash('sha1').update(input).digest('hex');
+}
+
+function computeSpecContentHash(parsed: ParsedModelSpecSheet): string {
+  return sha1Hex(
+    JSON.stringify({
+      title: parsed.title,
+      verifiedAt: parsed.verifiedAt,
+      sources: parsed.sources,
+      metadata: parsed.metadata,
+      categories: parsed.categories,
+    })
+  );
+}
+
 interface CachedImageEntry {
   buffer: Buffer;
   contentType: string;
   etag: string;
   fetchedAt: number;
+  hash: string;
+  source: 'memory' | 'runtime-disk' | 'bundled-seed' | 'upstream';
 }
 
 const IMAGE_MEMORY_CACHE_MAX_BYTES = 35 * 1024 * 1024;
@@ -424,7 +517,7 @@ let inFlightDriveScan: Promise<{
 }> | null = null;
 let inFlightInventoryRefresh: Promise<void> | null = null;
 const inFlightImageFetches = new Map<string, Promise<CachedImageEntry | null>>();
-const inFlightSpecFetches = new Map<string, Promise<{ specs: ParsedModelSpecSheet; stale: boolean } | null>>();
+const inFlightSpecFetches = new Map<string, Promise<{ specs: ParsedModelSpecSheet; stale: boolean; updated: boolean; contentHash: string } | null>>();
 
 let availableVehiclesByModelId: Record<string, AvailableVehicleRecord[]> = {};
 let allAvailableVehicles: AvailableVehicleRecord[] = [];
@@ -478,14 +571,40 @@ function readDiskCachedImage(fileId: string): CachedImageEntry | null {
       contentType: string;
       etag: string;
       fetchedAt: number;
+      hash?: string;
     };
     const buffer = fs.readFileSync(binPath);
     if (!meta?.contentType?.startsWith('image/') || buffer.length < 256) return null;
+    const hash = meta.hash || sha1Hex(buffer);
     const entry: CachedImageEntry = {
       buffer,
       contentType: meta.contentType,
-      etag: meta.etag || `"${crypto.createHash('sha1').update(buffer).digest('hex')}"`,
+      etag: meta.etag || `"${hash}"`,
       fetchedAt: meta.fetchedAt || 0,
+      hash,
+      source: 'runtime-disk',
+    };
+    setMemoryCachedImage(fileId, entry);
+    return entry;
+  } catch {
+    return null;
+  }
+}
+
+function readBundledSeedImage(fileId: string): CachedImageEntry | null {
+  try {
+    const ref = bundledImageByFileId.get(fileId);
+    if (!ref || !fs.existsSync(ref.filePath)) return null;
+    const buffer = fs.readFileSync(ref.filePath);
+    if (buffer.length < 256) return null;
+    const hash = ref.hash || sha1Hex(buffer);
+    const entry: CachedImageEntry = {
+      buffer,
+      contentType: ref.contentType,
+      etag: `"${hash}"`,
+      fetchedAt: Date.now(),
+      hash,
+      source: 'bundled-seed',
     };
     setMemoryCachedImage(fileId, entry);
     return entry;
@@ -506,10 +625,102 @@ function writeDiskCachedImage(fileId: string, entry: CachedImageEntry) {
         contentType: entry.contentType,
         etag: entry.etag,
         fetchedAt: entry.fetchedAt,
+        hash: entry.hash,
       })
     );
   } catch {
     // Non-fatal if disk cache is unavailable
+  }
+}
+
+function loadBundledDriveSeed() {
+  const seedDir = resolveBundledCacheDir();
+  if (!seedDir) return;
+
+  try {
+    const manifestPath = path.join(seedDir, 'manifest.json');
+    const manifest = JSON.parse(fs.readFileSync(manifestPath, 'utf8')) as BundledSeedManifest;
+    const imagesDir = path.join(seedDir, 'images');
+    const specsDir = path.join(seedDir, 'specs');
+
+    if (manifest.images) {
+      for (const [modelId, meta] of Object.entries(manifest.images)) {
+        const fileName = path.basename(meta.staticUrl || `${modelId}.${meta.ext || 'jpg'}`);
+        const filePath = path.join(imagesDir, fileName);
+        if (!fs.existsSync(filePath)) continue;
+        bundledImageByFileId.set(meta.fileId, {
+          filePath,
+          contentType: meta.contentType || 'image/jpeg',
+          hash: meta.hash || '',
+          staticUrl: meta.staticUrl,
+          modelId,
+        });
+        bundledImageByModelId.set(modelId, {
+          fileId: meta.fileId,
+          filePath,
+          contentType: meta.contentType || 'image/jpeg',
+          hash: meta.hash || '',
+          staticUrl: meta.staticUrl,
+        });
+        inventorySyncState.driveImages[modelId] = meta.staticUrl;
+        inventorySyncState.driveImageDirectUrls[modelId] = meta.directFallbackUrl;
+        inventorySyncState.driveImageFileIds[modelId] = meta.fileId;
+        inventorySyncState.driveImageHashes[modelId] = meta.hash;
+      }
+    }
+
+    if (manifest.specs) {
+      for (const [modelId, meta] of Object.entries(manifest.specs)) {
+        driveSpecSheetMap[modelId] = {
+          sheetId: meta.sheetId,
+          title: meta.title,
+          sheetUrl: meta.sheetUrl,
+        };
+        const specPath = path.join(specsDir, `${modelId}.json`);
+        if (fs.existsSync(specPath)) {
+          try {
+            const raw = JSON.parse(fs.readFileSync(specPath, 'utf8')) as {
+              fetchedAt?: number;
+              contentHash?: string;
+              data?: ParsedModelSpecSheet;
+            };
+            if (raw?.data && Array.isArray(raw.data.categories) && raw.data.categories.length > 0) {
+              const contentHash = raw.contentHash || meta.contentHash || computeSpecContentHash(raw.data);
+              parsedSpecSheetCache[modelId] = {
+                fetchedAt: raw.fetchedAt || Date.now(),
+                contentHash,
+                data: raw.data,
+              };
+              inventorySyncState.driveSpecHashes[modelId] = contentHash;
+            }
+          } catch {
+            // Skip unreadable seed file
+          }
+        }
+      }
+      inventorySyncState.specSheetIds = Object.keys(driveSpecSheetMap).sort();
+    }
+
+    const kfPath = path.join(seedDir, 'key-features.csv');
+    if (fs.existsSync(kfPath)) {
+      const kfText = fs.readFileSync(kfPath, 'utf8');
+      if (kfText.trim()) {
+        inventorySyncState.keyFeaturesCsvText = kfText;
+        keyFeaturesContentHash = manifest.keyFeaturesHash || sha1Hex(kfText);
+      }
+    }
+
+    if (manifest.lastRefreshedAt) {
+      inventorySyncState.lastRefreshedAt = manifest.lastRefreshedAt;
+    }
+    inventorySyncState.syncSummary.bundledSeedLoaded = true;
+    inventorySyncState.syncSummary.bundledVersion = manifest.version || 1;
+    inventorySyncState.syncSummary.checkedAt = manifest.lastRefreshedAt || new Date().toISOString();
+    console.log(
+      `Loaded bundled Drive cache seed v${manifest.version || 1}: ${Object.keys(inventorySyncState.driveImages).length} images, ${Object.keys(parsedSpecSheetCache).length} specs`
+    );
+  } catch (err) {
+    console.error('Failed to load bundled Drive cache seed:', err);
   }
 }
 
@@ -522,8 +733,11 @@ function saveDriveManifestToDisk() {
       driveImages: inventorySyncState.driveImages,
       driveImageDirectUrls: inventorySyncState.driveImageDirectUrls,
       driveImageFileIds: inventorySyncState.driveImageFileIds,
+      driveImageHashes: inventorySyncState.driveImageHashes,
       specSheetMap: driveSpecSheetMap,
+      driveSpecHashes: inventorySyncState.driveSpecHashes,
       keyFeaturesCsvText: inventorySyncState.keyFeaturesCsvText,
+      keyFeaturesContentHash,
       modelsCsvText: inventorySyncState.modelsCsvText,
     };
     const tmpPath = `${DRIVE_MANIFEST_FILE}.tmp`;
@@ -542,30 +756,59 @@ function loadDriveManifestFromDisk() {
       driveImages?: Record<string, string>;
       driveImageDirectUrls?: Record<string, string>;
       driveImageFileIds?: Record<string, string>;
+      driveImageHashes?: Record<string, string>;
       specSheetMap?: Record<string, DriveSpecSheetRef>;
+      driveSpecHashes?: Record<string, string>;
       keyFeaturesCsvText?: string | null;
+      keyFeaturesContentHash?: string;
       modelsCsvText?: string | null;
     };
-    if (raw.driveImages && Object.keys(raw.driveImages).length > 0) {
-      inventorySyncState.driveImages = raw.driveImages;
-    }
-    if (raw.driveImageDirectUrls && Object.keys(raw.driveImageDirectUrls).length > 0) {
-      inventorySyncState.driveImageDirectUrls = raw.driveImageDirectUrls;
-    }
-    if (raw.driveImageFileIds && Object.keys(raw.driveImageFileIds).length > 0) {
-      inventorySyncState.driveImageFileIds = raw.driveImageFileIds;
+    // Overlay runtime cache entries ONLY when they represent a newer/changed fileId or missing model
+    if (raw.driveImageFileIds) {
+      for (const [modelId, fid] of Object.entries(raw.driveImageFileIds)) {
+        const bundled = bundledImageByModelId.get(modelId);
+        const runtimeHash = raw.driveImageHashes?.[modelId] || '';
+        const matchesBundled = Boolean(bundled && bundled.fileId === fid && (!runtimeHash || runtimeHash === bundled.hash));
+        if (matchesBundled && bundled) {
+          inventorySyncState.driveImages[modelId] = bundled.staticUrl;
+          inventorySyncState.driveImageHashes[modelId] = bundled.hash;
+          continue;
+        }
+        const runtimeImg = readDiskCachedImage(fid);
+        if (runtimeImg) {
+          inventorySyncState.driveImageFileIds[modelId] = fid;
+          inventorySyncState.driveImageHashes[modelId] = runtimeImg.hash;
+          inventorySyncState.driveImages[modelId] = `/api/drive-image/${encodeURIComponent(fid)}?v=${runtimeImg.hash.slice(0, 8)}`;
+          if (raw.driveImageDirectUrls?.[modelId]) {
+            inventorySyncState.driveImageDirectUrls[modelId] = raw.driveImageDirectUrls[modelId];
+          }
+        }
+      }
     }
     if (raw.specSheetMap && Object.keys(raw.specSheetMap).length > 0) {
-      driveSpecSheetMap = raw.specSheetMap;
+      driveSpecSheetMap = { ...driveSpecSheetMap, ...raw.specSheetMap };
       inventorySyncState.specSheetIds = Object.keys(driveSpecSheetMap).sort();
     }
-    if (raw.keyFeaturesCsvText) {
+    if (raw.driveSpecHashes) {
+      for (const modelId of Object.keys(raw.driveSpecHashes)) {
+        const runtimeSpec = readDiskCachedSpec(modelId);
+        if (runtimeSpec) {
+          const existing = parsedSpecSheetCache[modelId];
+          if (!existing || (runtimeSpec.contentHash !== existing.contentHash && runtimeSpec.fetchedAt >= existing.fetchedAt)) {
+            parsedSpecSheetCache[modelId] = runtimeSpec;
+            inventorySyncState.driveSpecHashes[modelId] = runtimeSpec.contentHash;
+          }
+        }
+      }
+    }
+    if (raw.keyFeaturesCsvText && raw.keyFeaturesContentHash && raw.keyFeaturesContentHash !== keyFeaturesContentHash) {
       inventorySyncState.keyFeaturesCsvText = raw.keyFeaturesCsvText;
+      keyFeaturesContentHash = raw.keyFeaturesContentHash;
     }
     if (raw.modelsCsvText) {
       inventorySyncState.modelsCsvText = raw.modelsCsvText;
     }
-    if (raw.lastRefreshedAt) {
+    if (raw.lastRefreshedAt && raw.lastRefreshedAt > inventorySyncState.lastRefreshedAt) {
       inventorySyncState.lastRefreshedAt = raw.lastRefreshedAt;
     }
   } catch {
@@ -573,24 +816,29 @@ function loadDriveManifestFromDisk() {
   }
 }
 
-function readDiskCachedSpec(modelId: string): { fetchedAt: number; data: ParsedModelSpecSheet } | null {
+function readDiskCachedSpec(modelId: string): { fetchedAt: number; contentHash: string; data: ParsedModelSpecSheet } | null {
   try {
     const filePath = path.join(DRIVE_SPECS_CACHE_DIR, `${modelId}.json`);
     if (!fs.existsSync(filePath)) return null;
     const raw = JSON.parse(fs.readFileSync(filePath, 'utf8')) as {
       fetchedAt?: number;
+      contentHash?: string;
       data?: ParsedModelSpecSheet;
     };
     if (!raw?.data || !Array.isArray(raw.data.categories) || raw.data.categories.length === 0) {
       return null;
     }
-    return { fetchedAt: raw.fetchedAt || 0, data: raw.data };
+    return {
+      fetchedAt: raw.fetchedAt || 0,
+      contentHash: raw.contentHash || computeSpecContentHash(raw.data),
+      data: raw.data,
+    };
   } catch {
     return null;
   }
 }
 
-function writeDiskCachedSpec(modelId: string, entry: { fetchedAt: number; data: ParsedModelSpecSheet }) {
+function writeDiskCachedSpec(modelId: string, entry: { fetchedAt: number; contentHash: string; data: ParsedModelSpecSheet }) {
   try {
     ensureDriveCacheDirs();
     const filePath = path.join(DRIVE_SPECS_CACHE_DIR, `${modelId}.json`);
@@ -962,39 +1210,64 @@ function mergeDriveAssets(result: {
   directUrls: Record<string, string>;
   fileIds: Record<string, string>;
   specSheets: Record<string, DriveSpecSheetRef>;
-}) {
+}): { imagesChanged: string[]; imagesUnchanged: string[]; specsSheetChanged: string[] } {
+  const imagesChanged: string[] = [];
+  const imagesUnchanged: string[] = [];
+  const specsSheetChanged: string[] = [];
   let updated = false;
-  if (Object.keys(result.images).length > 0) {
-    inventorySyncState.driveImages = { ...inventorySyncState.driveImages, ...result.images };
-    inventorySyncState.driveImageDirectUrls = {
-      ...inventorySyncState.driveImageDirectUrls,
-      ...result.directUrls,
-    };
-    inventorySyncState.driveImageFileIds = {
-      ...inventorySyncState.driveImageFileIds,
-      ...result.fileIds,
-    };
+
+  for (const [modelId, fid] of Object.entries(result.fileIds)) {
+    const prevFid = inventorySyncState.driveImageFileIds[modelId];
+    const bundled = bundledImageByModelId.get(modelId);
+    const hasBundled = Boolean(bundled && bundled.fileId === fid && fs.existsSync(bundled.filePath));
+    if (prevFid === fid && (hasBundled || inventorySyncState.driveImages[modelId])) {
+      imagesUnchanged.push(modelId);
+      // Keep fast static bundled URL when unchanged
+      if (hasBundled && bundled) {
+        inventorySyncState.driveImages[modelId] = bundled.staticUrl;
+      }
+      continue;
+    }
+    imagesChanged.push(modelId);
+    inventorySyncState.driveImageFileIds[modelId] = fid;
+    inventorySyncState.driveImages[modelId] = result.images[modelId];
+    if (result.directUrls[modelId]) {
+      inventorySyncState.driveImageDirectUrls[modelId] = result.directUrls[modelId];
+    }
     updated = true;
   }
-  if (Object.keys(result.specSheets).length > 0) {
-    driveSpecSheetMap = { ...driveSpecSheetMap, ...result.specSheets };
+
+  for (const [modelId, ref] of Object.entries(result.specSheets)) {
+    const prevRef = driveSpecSheetMap[modelId];
+    if (!prevRef || prevRef.sheetId !== ref.sheetId) {
+      specsSheetChanged.push(modelId);
+      driveSpecSheetMap[modelId] = ref;
+      updated = true;
+    }
+  }
+
+  if (Object.keys(driveSpecSheetMap).length > 0) {
     inventorySyncState.specSheetIds = Object.keys(driveSpecSheetMap).sort();
-    updated = true;
   }
   if (updated) {
     saveDriveManifestToDisk();
   }
+  return { imagesChanged, imagesUnchanged, specsSheetChanged };
 }
 
 async function fetchDriveImageWithFallback(fileId: string, forceRefresh = false): Promise<CachedImageEntry | null> {
   if (!forceRefresh) {
     const mem = getMemoryCachedImage(fileId);
     if (mem && Date.now() - mem.fetchedAt < IMAGE_CACHE_TTL_MS) {
-      return mem;
+      return { ...mem, source: 'memory' };
     }
     const disk = readDiskCachedImage(fileId);
     if (disk && Date.now() - disk.fetchedAt < IMAGE_CACHE_TTL_MS) {
       return disk;
+    }
+    const bundled = readBundledSeedImage(fileId);
+    if (bundled) {
+      return bundled;
     }
   }
 
@@ -1002,6 +1275,7 @@ async function fetchDriveImageWithFallback(fileId: string, forceRefresh = false)
   if (existingPromise) return existingPromise;
 
   const promise = (async () => {
+    const existing = getMemoryCachedImage(fileId) || readDiskCachedImage(fileId) || readBundledSeedImage(fileId);
     const upstreamUrls = [
       `https://lh3.googleusercontent.com/d/${encodeURIComponent(fileId)}=w1000-rj`,
       `https://lh3.googleusercontent.com/d/${encodeURIComponent(fileId)}=w1000`,
@@ -1019,23 +1293,43 @@ async function fetchDriveImageWithFallback(fileId: string, forceRefresh = false)
         const arr = await res.arrayBuffer();
         const buffer = Buffer.from(arr);
         if (!looksLikeImageBuffer(buffer)) continue;
-        const etag = `"${crypto.createHash('sha1').update(buffer).digest('hex')}"`;
+        const hash = sha1Hex(buffer);
+
+        // Conditional update: skip rewriting disk cache if bytes are identical
+        if (existing && existing.hash === hash) {
+          const refreshed: CachedImageEntry = {
+            ...existing,
+            fetchedAt: Date.now(),
+          };
+          setMemoryCachedImage(fileId, refreshed);
+          return refreshed;
+        }
+
         const entry: CachedImageEntry = {
           buffer,
           contentType: ct,
-          etag,
+          etag: `"${hash}"`,
           fetchedAt: Date.now(),
+          hash,
+          source: 'upstream',
         };
         setMemoryCachedImage(fileId, entry);
         writeDiskCachedImage(fileId, entry);
+        // Update manifest pointer with versioned cache-buster ONLY when content actually changed
+        const bundledRef = bundledImageByFileId.get(fileId);
+        if (bundledRef) {
+          inventorySyncState.driveImageHashes[bundledRef.modelId] = hash;
+          inventorySyncState.driveImages[bundledRef.modelId] = `/api/drive-image/${encodeURIComponent(fileId)}?v=${hash.slice(0, 8)}`;
+          saveDriveManifestToDisk();
+        }
         return entry;
       } catch {
         // Try next upstream endpoint
       }
     }
 
-    // Serve stale copy from memory or disk if Google Drive is transiently unreachable
-    return getMemoryCachedImage(fileId) || readDiskCachedImage(fileId);
+    // Serve stale/bundled copy if Google Drive is transiently unreachable
+    return existing;
   })().finally(() => {
     inFlightImageFetches.delete(fileId);
   });
@@ -1149,13 +1443,18 @@ async function fetchGoogleSheetCsvWithFallback(sheetId: string, label: string): 
 async function fetchModelSpecSheetResilient(
   modelId: string,
   forceRefresh = false
-): Promise<{ specs: ParsedModelSpecSheet; stale: boolean } | null> {
+): Promise<{ specs: ParsedModelSpecSheet; stale: boolean; updated: boolean; contentHash: string } | null> {
   const memCached = parsedSpecSheetCache[modelId] || readDiskCachedSpec(modelId);
   if (memCached && !parsedSpecSheetCache[modelId]) {
     parsedSpecSheetCache[modelId] = memCached;
   }
-  if (!forceRefresh && memCached && Date.now() - memCached.fetchedAt < SPEC_CACHE_TTL_MS) {
-    return { specs: memCached.data, stale: false };
+  if (!forceRefresh && memCached && (Date.now() - memCached.fetchedAt < SPEC_CACHE_TTL_MS || inventorySyncState.syncSummary.bundledSeedLoaded)) {
+    return {
+      specs: memCached.data,
+      stale: false,
+      updated: false,
+      contentHash: memCached.contentHash,
+    };
   }
 
   const inflight = inFlightSpecFetches.get(modelId);
@@ -1174,17 +1473,31 @@ async function fetchModelSpecSheetResilient(
       if (csvText) {
         const parsed = parseSpecSheetCsv(modelId, ref, csvText);
         if (parsed.categories.length > 0) {
-          const entry = { fetchedAt: Date.now(), data: parsed };
+          const contentHash = computeSpecContentHash(parsed);
+          // Conditional update: skip rewriting cache when sheet content hash is unchanged
+          if (memCached && memCached.contentHash === contentHash && memCached.data.sheetId === ref.sheetId) {
+            const refreshed = { fetchedAt: Date.now(), contentHash, data: memCached.data };
+            parsedSpecSheetCache[modelId] = refreshed;
+            return { specs: memCached.data, stale: false, updated: false, contentHash };
+          }
+          const entry = { fetchedAt: Date.now(), contentHash, data: parsed };
           parsedSpecSheetCache[modelId] = entry;
+          inventorySyncState.driveSpecHashes[modelId] = contentHash;
           writeDiskCachedSpec(modelId, entry);
-          return { specs: parsed, stale: false };
+          saveDriveManifestToDisk();
+          return { specs: parsed, stale: false, updated: true, contentHash };
         }
       }
     }
 
-    // Stale-while-revalidate fallback so transient Drive/Sheets issues don't break users
+    // Stale-while-revalidate fallback so transient Drive/Sheets issues never break users
     if (memCached) {
-      return { specs: memCached.data, stale: true };
+      return {
+        specs: memCached.data,
+        stale: true,
+        updated: false,
+        contentHash: memCached.contentHash,
+      };
     }
     return null;
   })().finally(() => {
@@ -1195,11 +1508,34 @@ async function fetchModelSpecSheetResilient(
   return task;
 }
 
-async function warmDriveAssetCaches() {
-  const fileIds = Array.from(new Set(Object.values(inventorySyncState.driveImageFileIds)));
-  await mapWithConcurrency(fileIds, 4, async (fid) => {
+async function warmDriveAssetCaches(checkUpdates = false) {
+  let imagesUpdated = 0;
+  let imagesUnchanged = 0;
+  let specsUpdated = 0;
+  let specsUnchanged = 0;
+
+  const modelImageEntries = Object.entries(inventorySyncState.driveImageFileIds);
+  await mapWithConcurrency(modelImageEntries, 4, async ([modelId, fid]) => {
     try {
-      await fetchDriveImageWithFallback(fid, false);
+      const bundled = bundledImageByModelId.get(modelId);
+      const alreadyCached = Boolean(
+        getMemoryCachedImage(fid) ||
+          readDiskCachedImage(fid) ||
+          (bundled && bundled.fileId === fid && fs.existsSync(bundled.filePath))
+      );
+      if (!checkUpdates && alreadyCached) {
+        imagesUnchanged++;
+        return;
+      }
+      const prevHash = inventorySyncState.driveImageHashes[modelId] || '';
+      const entry = await fetchDriveImageWithFallback(fid, checkUpdates);
+      if (entry && prevHash && entry.hash !== prevHash) {
+        imagesUpdated++;
+      } else if (entry && !prevHash) {
+        imagesUpdated++;
+      } else {
+        imagesUnchanged++;
+      }
     } catch {
       // Best-effort warmup
     }
@@ -1208,11 +1544,33 @@ async function warmDriveAssetCaches() {
   const modelIds = Object.keys(driveSpecSheetMap);
   await mapWithConcurrency(modelIds, 4, async (modelId) => {
     try {
-      await fetchModelSpecSheetResilient(modelId, false);
+      const existing = parsedSpecSheetCache[modelId];
+      if (!checkUpdates && existing) {
+        specsUnchanged++;
+        return;
+      }
+      const res = await fetchModelSpecSheetResilient(modelId, checkUpdates);
+      if (res?.updated) {
+        specsUpdated++;
+      } else {
+        specsUnchanged++;
+      }
     } catch {
       // Best-effort warmup
     }
   });
+
+  inventorySyncState.syncSummary = {
+    ...inventorySyncState.syncSummary,
+    imagesUpdated,
+    imagesUnchanged,
+    specsUpdated,
+    specsUnchanged,
+    checkedAt: new Date().toISOString(),
+  };
+  if (imagesUpdated > 0 || specsUpdated > 0) {
+    saveDriveManifestToDisk();
+  }
 }
 
 async function runServerInventoryRefresh(reason: 'startup' | 'daily_1800' | 'manual') {
@@ -1249,6 +1607,7 @@ async function runServerInventoryRefresh(reason: 'startup' | 'daily_1800' | 'man
         resolvePublicDriveFolderAssets(),
       ]);
 
+    let keyFeaturesUpdated = false;
     if (csvResult !== null) {
       inventorySyncState.csvText = csvResult;
     }
@@ -1256,17 +1615,15 @@ async function runServerInventoryRefresh(reason: 'startup' | 'daily_1800' | 'man
       inventorySyncState.modelsCsvText = modelsCsvResult;
     }
     if (keyFeaturesCsvResult !== null) {
-      inventorySyncState.keyFeaturesCsvText = keyFeaturesCsvResult;
-    }
-
-    mergeDriveAssets(driveAssetsResult);
-
-    if (reason === 'manual' && Object.keys(driveAssetsResult.specSheets).length > 0) {
-      // Mark cached spec entries stale so manual refresh fetches fresh sheet content on next view
-      for (const key of Object.keys(parsedSpecSheetCache)) {
-        parsedSpecSheetCache[key].fetchedAt = 0;
+      const nextKfHash = sha1Hex(keyFeaturesCsvResult);
+      if (nextKfHash !== keyFeaturesContentHash) {
+        inventorySyncState.keyFeaturesCsvText = keyFeaturesCsvResult;
+        keyFeaturesContentHash = nextKfHash;
+        keyFeaturesUpdated = true;
       }
     }
+
+    const mergeStats = mergeDriveAssets(driveAssetsResult);
 
     if (vehiclesCsvResult !== null) {
       const parsed = parseAvailableVehiclesCsv(vehiclesCsvResult, inventorySyncState.driveImages);
@@ -1286,7 +1643,42 @@ async function runServerInventoryRefresh(reason: 'startup' | 'daily_1800' | 'man
     inventorySyncState.lastRefreshedAt = new Date().toISOString();
     inventorySyncState.nextScheduledRefreshAt = getNext1800UtcDate().toISOString();
     inventorySyncState.lastReason = reason;
-    saveDriveManifestToDisk();
+    inventorySyncState.syncSummary = {
+      ...inventorySyncState.syncSummary,
+      imagesUpdated: mergeStats.imagesChanged.length,
+      imagesUnchanged: mergeStats.imagesUnchanged.length,
+      keyFeaturesUpdated,
+      checkedAt: inventorySyncState.lastRefreshedAt,
+    };
+
+    if (
+      keyFeaturesUpdated ||
+      mergeStats.imagesChanged.length > 0 ||
+      mergeStats.specsSheetChanged.length > 0 ||
+      csvResult !== null ||
+      modelsCsvResult !== null
+    ) {
+      saveDriveManifestToDisk();
+    }
+
+    // Conditionally fetch only newly changed image files and spec sheets
+    if (mergeStats.imagesChanged.length > 0) {
+      await mapWithConcurrency(mergeStats.imagesChanged, 4, async (modelId) => {
+        const fid = inventorySyncState.driveImageFileIds[modelId];
+        if (!fid) return;
+        const entry = await fetchDriveImageWithFallback(fid, true);
+        if (entry) {
+          inventorySyncState.driveImageHashes[modelId] = entry.hash;
+          inventorySyncState.driveImages[modelId] = `/api/drive-image/${encodeURIComponent(fid)}?v=${entry.hash.slice(0, 8)}`;
+        }
+      });
+      saveDriveManifestToDisk();
+    }
+    if (mergeStats.specsSheetChanged.length > 0) {
+      await mapWithConcurrency(mergeStats.specsSheetChanged, 4, async (modelId) => {
+        await fetchModelSpecSheetResilient(modelId, true);
+      });
+    }
   })().finally(() => {
     inFlightInventoryRefresh = null;
   });
@@ -1308,6 +1700,7 @@ function scheduleNextDaily1800Refresh() {
 
   dailyTimer = setTimeout(async () => {
     await runServerInventoryRefresh('daily_1800');
+    await warmDriveAssetCaches(true);
     scheduleNextDaily1800Refresh();
   }, delayMs);
 }
@@ -1317,8 +1710,10 @@ async function startServer() {
   app.set('trust proxy', 1);
   app.use(express.json({ limit: '1mb' }));
 
-  // Load last-known-good snapshot synchronously for instant, reliable cold starts
+  // 1) Load bundled pre-cached snapshot synchronously (instant 29/29 images & specs in production)
+  // 2) Overlay newer runtime cache updates from os.tmpdir() if present
   ensureDriveCacheDirs();
+  loadBundledDriveSeed();
   loadDriveManifestFromDisk();
   scheduleNextDaily1800Refresh();
 
@@ -1328,6 +1723,9 @@ async function startServer() {
       status: 'healthy',
       driveImagesCount: Object.keys(inventorySyncState.driveImages).length,
       specSheetsCount: inventorySyncState.specSheetIds.length,
+      bundledSeedLoaded: inventorySyncState.syncSummary.bundledSeedLoaded,
+      bundledVersion: inventorySyncState.syncSummary.bundledVersion,
+      syncSummary: inventorySyncState.syncSummary,
       timestamp: new Date().toISOString(),
     });
   });
@@ -1340,8 +1738,8 @@ async function startServer() {
   app.post('/api/inventory/refresh', async (_req, res) => {
     try {
       await runServerInventoryRefresh('manual');
-      // Refresh image/spec caches in background without blocking response
-      void warmDriveAssetCaches();
+      // Check image/spec hashes in background and update cache only when upstream content changed
+      void warmDriveAssetCaches(true);
       res.setHeader('Cache-Control', 'no-store');
       res.json(inventorySyncState);
     } catch (err) {
@@ -1369,6 +1767,7 @@ async function startServer() {
       res.setHeader('Content-Type', entry.contentType);
       res.setHeader('ETag', entry.etag);
       res.setHeader('Cache-Control', 'public, max-age=86400, stale-while-revalidate=604800');
+      res.setHeader('X-Cache-Source', entry.source);
       res.setHeader('X-Content-Type-Options', 'nosniff');
 
       if (!forceRefresh && req.headers['if-none-match'] === entry.etag) {
@@ -1419,7 +1818,13 @@ async function startServer() {
         res.status(404).json({ ok: false, error: 'Spec sheet not available for this model ID.' });
         return;
       }
-      res.json({ ok: true, specs: result.specs, stale: result.stale });
+      res.json({
+        ok: true,
+        specs: result.specs,
+        stale: result.stale,
+        updated: result.updated,
+        contentHash: result.contentHash,
+      });
     } catch (err) {
       console.error(`Spec sheet endpoint error (${modelId}):`, err);
       res.status(502).json({ ok: false, error: 'Unable to fetch spec sheet from Google Drive.' });
@@ -1511,6 +1916,22 @@ async function startServer() {
     app.use(vite.middlewares);
   } else {
     const distPath = path.resolve(__dirname, 'dist');
+    app.use(
+      '/drive-cache/images',
+      express.static(path.join(distPath, 'drive-cache', 'images'), {
+        maxAge: '7d',
+        etag: true,
+        fallthrough: true,
+      })
+    );
+    app.use(
+      '/drive-cache/specs',
+      express.static(path.join(distPath, 'drive-cache', 'specs'), {
+        maxAge: '1h',
+        etag: true,
+        fallthrough: true,
+      })
+    );
     app.use(express.static(distPath));
     app.get('*', (_req, res) => {
       const indexFile = path.join(distPath, 'index.html');

@@ -1,5 +1,6 @@
 import { ArrowLeft, ExternalLink, RefreshCw } from 'lucide-react';
 import { useCallback, useEffect, useRef, useState } from 'react';
+import { BUNDLED_DRIVE_SPECS } from '../data/driveCacheSeed';
 import {
   translateSpecCategory,
   translateSpecLabel,
@@ -29,6 +30,24 @@ export function VehicleSpecsView({
   const [activeCategory, setActiveCategory] = useState<string>('all');
   const requestSeqRef = useRef(0);
 
+  const loadBundledSpecFallback = useCallback(async (): Promise<ModelSpecSheet | null> => {
+    const entry = BUNDLED_DRIVE_SPECS[modelId];
+    const staticUrl = entry?.staticUrl || `/drive-cache/specs/${encodeURIComponent(modelId)}.json`;
+    try {
+      const res = await fetch(staticUrl, { cache: 'default' });
+      if (!res.ok) return null;
+      const raw = (await res.json()) as { data?: ModelSpecSheet } | ModelSpecSheet;
+      const candidate =
+        'data' in raw && raw.data ? raw.data : (raw as ModelSpecSheet);
+      if (candidate && Array.isArray(candidate.categories) && candidate.categories.length > 0) {
+        return candidate;
+      }
+    } catch {
+      // ignore
+    }
+    return null;
+  }, [modelId]);
+
   const fetchSpecs = useCallback(
     async (forceRefresh = false) => {
       const seq = ++requestSeqRef.current;
@@ -40,7 +59,7 @@ export function VehicleSpecsView({
 
       for (let attempt = 0; attempt < 2; attempt++) {
         const controller = new AbortController();
-        const timeoutId = window.setTimeout(() => controller.abort(), 14000);
+        const timeoutId = window.setTimeout(() => controller.abort(), 12000);
         try {
           const res = await fetch(url, { cache: 'no-store', signal: controller.signal });
           if (!res.ok) {
@@ -64,17 +83,31 @@ export function VehicleSpecsView({
           window.clearTimeout(timeoutId);
           if (seq !== requestSeqRef.current) return;
           if (attempt === 0) {
-            await new Promise((r) => window.setTimeout(r, 500));
+            // Try bundled static snapshot right away on first API miss so production stays instant
+            const fallbackSpecs = await loadBundledSpecFallback();
             if (seq !== requestSeqRef.current) return;
+            if (fallbackSpecs) {
+              setSpecs(fallbackSpecs);
+              setHasError(false);
+              setIsLoading(false);
+              if (!forceRefresh) return;
+            }
           } else {
-            // Preserve previously rendered specs on transient refresh error
-            setHasError(true);
+            const fallbackSpecs = await loadBundledSpecFallback();
+            if (seq !== requestSeqRef.current) return;
+            if (fallbackSpecs) {
+              setSpecs((prev) => prev || fallbackSpecs);
+              setHasError(forceRefresh);
+            } else {
+              // Preserve previously rendered specs on transient refresh error
+              setHasError(true);
+            }
             setIsLoading(false);
           }
         }
       }
     },
-    [modelId]
+    [modelId, loadBundledSpecFallback]
   );
 
   useEffect(() => {

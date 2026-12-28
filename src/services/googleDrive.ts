@@ -301,14 +301,13 @@ export function getPublicVehicleImageByYearModel(
   }
   if (m.includes('x3')) {
     return {
-      primary: 'https://commons.wikimedia.org/wiki/Special:FilePath/BMW_G01_FL_1X7A6701.jpg?width=900',
+      primary: '/drive-cache/images/2027BMW02.jpg',
       fallback: SUV_IMAGE_CITY,
     };
   }
   if (m.includes('x1')) {
     return {
-      primary:
-        'https://commons.wikimedia.org/wiki/Special:FilePath/BMW_X1_sDrive18i_xLine_(U11)_IMG_7913.jpg?width=900',
+      primary: '/drive-cache/images/2027BMW01.jpg',
       fallback: SUV_IMAGE_CITY,
     };
   }

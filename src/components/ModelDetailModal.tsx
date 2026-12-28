@@ -23,6 +23,7 @@ import { TranslationContent } from '../i18n/translations';
 import { translateColor } from '../i18n/vehicleTranslator';
 import { formatDisplacementLabel } from '../services/customsEstimator';
 import { convertRmbToUsdCeil100 } from '../services/exchangeRate';
+import { BUNDLED_DRIVE_IMAGES } from '../data/driveCacheSeed';
 import { Language, UsedVehicle, VehicleModel } from '../types';
 import { handleVehicleImageError } from '../utils/imageFallback';
 
@@ -157,7 +158,12 @@ export function ModelDetailModal({
             alt={`${brandLabel} ${modelTitle}`}
             referrerPolicy="no-referrer"
             onError={(ev) =>
-              handleVehicleImageError(ev, directDriveFallbackUrl, model.fallbackImageUrl)
+              handleVehicleImageError(
+                ev,
+                directDriveFallbackUrl,
+                model.fallbackImageUrl,
+                BUNDLED_DRIVE_IMAGES[model.id]?.staticUrl
+              )
             }
             className="w-full h-full object-cover"
           />
