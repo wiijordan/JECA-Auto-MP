@@ -155,6 +155,74 @@ export interface TranslationContent {
       unitLandedPrefix: string;
       landedDisclaimer: string;
     };
+    models: {
+      eyebrow: string;
+      title: string;
+      subtitle: string;
+      brandBarLabel: string;
+      allBrands: string;
+      allPowertrains: string;
+      priceRangeLabel: string;
+      priceRanges: {
+        all: string;
+        under12k: string;
+        from12kTo20k: string;
+        from20kTo35k: string;
+        over35k: string;
+      };
+      modelSelectLabel: string;
+      allModels: string;
+      searchPlaceholder: string;
+      countLabel: string;
+      refFobLabel: string;
+      refYearLabel: string;
+      refMileageLabel: string;
+      viewDetailsBtn: string;
+      referencePriceNotice: string;
+      referencePriceNoteDetail: string;
+      emptyTitle: string;
+      emptyDesc: string;
+      modal: {
+        modelIdLabel: string;
+        refFobUsdLabel: string;
+        refFobRmbLabel: string;
+        yearRangeLabel: string;
+        mileageRangeLabel: string;
+        powertrainLabel: string;
+        keyFeaturesTitle: string;
+        summaryLabel: string;
+        comfortLabel: string;
+        performanceLabel: string;
+        safetyTechLabel: string;
+        noFeaturesNotice: string;
+        availableUnitsTitle: string;
+        availableUnitsLoading: string;
+        availableUnitsEmpty: string;
+        availableUnitsHint: string;
+        requestSourcingBtn: string;
+        selectUnitBtn: string;
+        selectedUnitBtn: string;
+        openPreOrderBtn: string;
+        serialShort: string;
+        vinShort: string;
+        mileageShort: string;
+        colorShort: string;
+        fobShort: string;
+        close: string;
+      };
+      specs: {
+        viewSpecsLink: string;
+        backToOverview: string;
+        title: string;
+        allCategories: string;
+        loading: string;
+        error: string;
+        retryBtn: string;
+        verifiedAtLabel: string;
+        openSheetBtn: string;
+        refreshBtn: string;
+      };
+    };
   };
   autoParts: {
     eyebrow: string;
@@ -418,6 +486,76 @@ export const TRANSLATIONS: Record<Language, TranslationContent> = {
         totalLandedLabel: 'Custo Total Pós-Desembaraço Estimado',
         unitLandedPrefix: 'Pós-Desembaraço Est.',
         landedDisclaimer: '* Estimativa referencial calculada por cilindrada, motorização e país de destino; valores finais sujeitos à avaliação CIF aduaneira e homologação local.',
+      },
+      models: {
+        eyebrow: 'CATÁLOGO DE MODELOS SEMINOVOS',
+        title: 'Modelos de Referência para Exportação',
+        subtitle:
+          'Selecione uma marca oficial acima ou filtre por motorização e faixa de preço para consultar especificações, recursos-chave e valores FOB de referência.',
+        brandBarLabel: 'Marcas Disponíveis',
+        allBrands: 'Todas as Marcas',
+        allPowertrains: 'Todas',
+        priceRangeLabel: 'Faixa de Preço (FOB USD)',
+        priceRanges: {
+          all: 'Todos os Preços',
+          under12k: 'Até $12.000',
+          from12kTo20k: '$12.000 – $20.000',
+          from20kTo35k: '$20.000 – $35.000',
+          over35k: 'Acima de $35.000',
+        },
+        modelSelectLabel: 'Modelo',
+        allModels: 'Todos os Modelos',
+        searchPlaceholder: 'Buscar por ID, marca, modelo ou versão...',
+        countLabel: 'modelos encontrados',
+        refFobLabel: 'FOB Referência',
+        refYearLabel: 'Ano Ref.',
+        refMileageLabel: 'Quilometragem Ref.',
+        viewDetailsBtn: 'Ver Especificações e Recursos',
+        referencePriceNotice: 'Este preço é apenas para referência.',
+        referencePriceNoteDetail:
+          'Os valores FOB USD exibidos são referências estimadas para planejamento de compras. A cotação final depende do ano exato, quilometragem, estado de conservação e laudo individual da unidade.',
+        emptyTitle: 'Nenhum modelo encontrado',
+        emptyDesc: 'Ajuste os filtros de marca, motorização ou faixa de preço para visualizar todo o catálogo.',
+        modal: {
+          modelIdLabel: 'ID do Modelo',
+          refFobUsdLabel: 'Preço FOB Referência (USD)',
+          refFobRmbLabel: 'Referência FOB (RMB)',
+          yearRangeLabel: 'Faixa de Ano',
+          mileageRangeLabel: 'Faixa de Quilometragem',
+          powertrainLabel: 'Motorização / Cilindrada',
+          keyFeaturesTitle: 'Principais Recursos (Key Features)',
+          summaryLabel: 'Visão Geral',
+          comfortLabel: '1. Conforto e Interior',
+          performanceLabel: '2. Motorização e Desempenho',
+          safetyTechLabel: '3. Segurança e Tecnologia',
+          noFeaturesNotice: 'Especificações detalhadas deste modelo em atualização.',
+          availableUnitsTitle: 'Unidades Específicas Disponíveis',
+          availableUnitsLoading: 'Verificando unidades em estoque para este ID...',
+          availableUnitsEmpty: 'Atualmente não há unidades físicas publicadas para este ID de modelo.',
+          availableUnitsHint: 'Assim que lotes específicos forem vinculados a este ID, eles serão exibidos aqui para seleção direta no pré-pedido.',
+          requestSourcingBtn: 'Solicitar Busca / Cotação deste Modelo',
+          selectUnitBtn: 'Selecionar',
+          selectedUnitBtn: 'Selecionado',
+          openPreOrderBtn: 'Ir para Pré-Pedido',
+          serialShort: 'Série',
+          vinShort: 'VIN',
+          mileageShort: 'Km',
+          colorShort: 'Cor',
+          fobShort: 'FOB',
+          close: 'Fechar',
+        },
+        specs: {
+          viewSpecsLink: 'Ver Ficha Técnica Completa',
+          backToOverview: 'Voltar ao Resumo',
+          title: 'Ficha Técnica e Configuração',
+          allCategories: 'Todas',
+          loading: 'Carregando ficha técnica do Google Drive...',
+          error: 'Não foi possível carregar a ficha técnica deste modelo.',
+          retryBtn: 'Tentar Novamente',
+          verifiedAtLabel: 'Verificado em',
+          openSheetBtn: 'Abrir Planilha Original',
+          refreshBtn: 'Atualizar',
+        },
       },
     },
     autoParts: {
@@ -723,6 +861,76 @@ export const TRANSLATIONS: Record<Language, TranslationContent> = {
         unitLandedPrefix: 'Post-Despacho Est.',
         landedDisclaimer: '* Estimación referencial basada en cilindrada, tren motriz y país de destino; los montos definitivos dependen de la valoración CIF aduanera y homologación local.',
       },
+      models: {
+        eyebrow: 'CATÁLOGO DE MODELOS SEMINUEVOS',
+        title: 'Modelos de Referencia para Exportación',
+        subtitle:
+          'Selecciona una marca oficial arriba o filtra por tren motriz y rango de precio para consultar especificaciones, equipamiento clave y valores FOB de referencia.',
+        brandBarLabel: 'Marcas Disponibles',
+        allBrands: 'Todas las Marcas',
+        allPowertrains: 'Todas',
+        priceRangeLabel: 'Rango de Precio (FOB USD)',
+        priceRanges: {
+          all: 'Todos los Precios',
+          under12k: 'Menos de $12.000',
+          from12kTo20k: '$12.000 – $20.000',
+          from20kTo35k: '$20.000 – $35.000',
+          over35k: 'Más de $35.000',
+        },
+        modelSelectLabel: 'Modelo',
+        allModels: 'Todos los Modelos',
+        searchPlaceholder: 'Buscar por ID, marca, modelo o versión...',
+        countLabel: 'modelos encontrados',
+        refFobLabel: 'FOB Referencia',
+        refYearLabel: 'Año Ref.',
+        refMileageLabel: 'Kilometraje Ref.',
+        viewDetailsBtn: 'Ver Detalles y Key Features',
+        referencePriceNotice: 'Este precio es únicamente de referencia.',
+        referencePriceNoteDetail:
+          'Los precios FOB USD mostrados son referenciales para planificación de compra. La cotización definitiva varía según año exacto, kilometraje, grado de inspección y unidad disponible.',
+        emptyTitle: 'Sin modelos para estos filtros',
+        emptyDesc: 'Ajusta la marca, el tren motriz o el rango de precio para explorar el catálogo completo.',
+        modal: {
+          modelIdLabel: 'ID del Modelo',
+          refFobUsdLabel: 'Precio FOB Referencia (USD)',
+          refFobRmbLabel: 'Referencia FOB (RMB)',
+          yearRangeLabel: 'Rango de Años',
+          mileageRangeLabel: 'Rango de Kilometraje',
+          powertrainLabel: 'Tren Motriz / Cilindrada',
+          keyFeaturesTitle: 'Características Clave (Key Features)',
+          summaryLabel: 'Resumen',
+          comfortLabel: '1. Confort e Interior',
+          performanceLabel: '2. Desempeño y Motorización',
+          safetyTechLabel: '3. Seguridad y Tecnología',
+          noFeaturesNotice: 'Los detalles técnicos de este modelo están en actualización.',
+          availableUnitsTitle: 'Unidades Específicas Disponibles',
+          availableUnitsLoading: 'Consultando unidades disponibles para este ID...',
+          availableUnitsEmpty: 'Actualmente no hay unidades físicas listadas para este ID de modelo.',
+          availableUnitsHint: 'En cuanto existan vehículos específicos vinculados a este ID, aparecerán aquí para seleccionarlos en tu pre-orden.',
+          requestSourcingBtn: 'Solicitar Búsqueda / Cotización',
+          selectUnitBtn: 'Seleccionar',
+          selectedUnitBtn: 'Seleccionado',
+          openPreOrderBtn: 'Revisar Pre-Orden',
+          serialShort: 'Serie',
+          vinShort: 'VIN',
+          mileageShort: 'Km',
+          colorShort: 'Color',
+          fobShort: 'FOB',
+          close: 'Cerrar',
+        },
+        specs: {
+          viewSpecsLink: 'Ver Ficha Técnica Completa',
+          backToOverview: 'Volver al Resumen',
+          title: 'Ficha Técnica y Configuración',
+          allCategories: 'Todas',
+          loading: 'Cargando ficha técnica desde Google Drive...',
+          error: 'No se pudo cargar la ficha técnica de este modelo.',
+          retryBtn: 'Reintentar',
+          verifiedAtLabel: 'Verificado',
+          openSheetBtn: 'Abrir Hoja Original',
+          refreshBtn: 'Actualizar',
+        },
+      },
     },
     autoParts: {
       eyebrow: 'AUTOPARTES Y ACCESORIOS',
@@ -1010,6 +1218,76 @@ export const TRANSLATIONS: Record<Language, TranslationContent> = {
         unitLandedPrefix: '清关后预估',
         landedDisclaimer: '* 以上基于车辆排量、动力形式（燃油/插混/混动/纯电）与目的国现行税率估算；实际税费以目的港海关核定完税价格及当地认证为准。',
       },
+      models: {
+        eyebrow: '二手车车型参考库',
+        title: '出口热门车型展示与采购参考',
+        subtitle:
+          '点击上方品牌官方 Logo 快速切换对应车型，或通过动力总成与价格区间筛选，查看核心亮点配置（Key Features）与参考价格。',
+        brandBarLabel: '选择品牌',
+        allBrands: '全部品牌',
+        allPowertrains: '全部动总',
+        priceRangeLabel: '价格区间 (FOB USD)',
+        priceRanges: {
+          all: '全部价格',
+          under12k: '$12,000 以下',
+          from12kTo20k: '$12,000 – $20,000',
+          from20kTo35k: '$20,000 – $35,000',
+          over35k: '$35,000 以上',
+        },
+        modelSelectLabel: '车型',
+        allModels: '全部车型',
+        searchPlaceholder: '搜索车型 ID、品牌、车型或版型...',
+        countLabel: '款参考车型',
+        refFobLabel: '参考 FOB 价',
+        refYearLabel: '参考车龄',
+        refMileageLabel: '参考里程',
+        viewDetailsBtn: '查看详情与核心亮点',
+        referencePriceNotice: '此价格为参照价',
+        referencePriceNoteDetail:
+          '页面展示之 FOB 美元与人民币价格均为采购需求参照价，实际成交价将根据具体车源的年份、表显里程、第三方检测评级及船期核算。',
+        emptyTitle: '暂无符合条件的车型',
+        emptyDesc: '请调整品牌、动力总成或价格区间筛选条件，查看全部参考车型。',
+        modal: {
+          modelIdLabel: '车型 ID',
+          refFobUsdLabel: '参考 FOB 价格 (USD)',
+          refFobRmbLabel: '参考 FOB 价格 (RMB)',
+          yearRangeLabel: '参考年份区间',
+          mileageRangeLabel: '参考里程区间',
+          powertrainLabel: '动力总成 / 排量',
+          keyFeaturesTitle: '车型核心亮点 (Key Features)',
+          summaryLabel: '车型简介',
+          comfortLabel: '1. 舒适性配置',
+          performanceLabel: '2. 动力性能',
+          safetyTechLabel: '3. 安全与科技配置',
+          noFeaturesNotice: '该车型核心配置亮点正在整理更新中。',
+          availableUnitsTitle: '在售具体车源（按车型 ID 索引）',
+          availableUnitsLoading: '正在查询该车型 ID 对应的可售车辆...',
+          availableUnitsEmpty: '当前该车型 ID 暂无已上架的具体可售实车。',
+          availableUnitsHint: '后续有具体可售车源接入时，将自动按此车型 ID 列表展示，支持勾选并直接进入预订单下单。',
+          requestSourcingBtn: '提交该车型代采 / 报价需求',
+          selectUnitBtn: '选择下单',
+          selectedUnitBtn: '已选下单',
+          openPreOrderBtn: '前往预订单确认',
+          serialShort: '序列号',
+          vinShort: 'VIN',
+          mileageShort: '里程',
+          colorShort: '颜色',
+          fobShort: 'FOB',
+          close: '关闭',
+        },
+        specs: {
+          viewSpecsLink: '查看具体配置表',
+          backToOverview: '返回车型详情',
+          title: '车型完整参数配置表',
+          allCategories: '全部分类',
+          loading: '正在从车型文件夹读取配置表...',
+          error: '暂无法读取该车型的在线配置表。',
+          retryBtn: '重试',
+          verifiedAtLabel: '核查时间',
+          openSheetBtn: '打开原始表格',
+          refreshBtn: '刷新',
+        },
+      },
     },
     autoParts: {
       eyebrow: '汽车零配件及周边产品',
@@ -1295,6 +1573,76 @@ export const TRANSLATIONS: Record<Language, TranslationContent> = {
         totalLandedLabel: 'Total Estimated Landed Cost',
         unitLandedPrefix: 'Est. Landed',
         landedDisclaimer: '* Reference estimate calculated by displacement, powertrain, and country rules; final duties depend on local customs CIF valuation and homologation.',
+      },
+      models: {
+        eyebrow: 'USED VEHICLE MODEL CATALOG',
+        title: 'Reference Models for Export',
+        subtitle:
+          'Select an official brand above or filter by powertrain and price range to inspect key features, mileage ranges, and reference FOB pricing.',
+        brandBarLabel: 'Brands',
+        allBrands: 'All Brands',
+        allPowertrains: 'All',
+        priceRangeLabel: 'Price Range (FOB USD)',
+        priceRanges: {
+          all: 'All Prices',
+          under12k: 'Under $12,000',
+          from12kTo20k: '$12,000 – $20,000',
+          from20kTo35k: '$20,000 – $35,000',
+          over35k: 'Over $35,000',
+        },
+        modelSelectLabel: 'Model',
+        allModels: 'All Models',
+        searchPlaceholder: 'Search model ID, brand, model, or trim...',
+        countLabel: 'reference models',
+        refFobLabel: 'Ref. FOB',
+        refYearLabel: 'Year Range',
+        refMileageLabel: 'Mileage Range',
+        viewDetailsBtn: 'View Details & Key Features',
+        referencePriceNotice: 'Prices shown are for reference only.',
+        referencePriceNoteDetail:
+          'Displayed FOB USD prices are reference estimates for sourcing planning. Final quotes vary by exact model year, mileage, inspection grade, and available unit.',
+        emptyTitle: 'No matching models',
+        emptyDesc: 'Adjust your brand, powertrain, or price range filters to view all reference models.',
+        modal: {
+          modelIdLabel: 'Model ID',
+          refFobUsdLabel: 'Reference FOB Price (USD)',
+          refFobRmbLabel: 'Reference FOB (RMB)',
+          yearRangeLabel: 'Year Range',
+          mileageRangeLabel: 'Mileage Range',
+          powertrainLabel: 'Powertrain / Disp.',
+          keyFeaturesTitle: 'Key Features',
+          summaryLabel: 'Overview',
+          comfortLabel: '1. Comfort & Interior',
+          performanceLabel: '2. Powertrain & Performance',
+          safetyTechLabel: '3. Safety & Technology',
+          noFeaturesNotice: 'Detailed key features for this model are being updated.',
+          availableUnitsTitle: 'Available Specific Units (Indexed by Model ID)',
+          availableUnitsLoading: 'Checking available units for this Model ID...',
+          availableUnitsEmpty: 'No specific sellable units are currently listed for this Model ID.',
+          availableUnitsHint: 'Once physical inventory units linked to this Model ID are added, they will appear here for direct pre-order selection.',
+          requestSourcingBtn: 'Request Sourcing / Quote',
+          selectUnitBtn: 'Select',
+          selectedUnitBtn: 'Selected',
+          openPreOrderBtn: 'Review Pre-Order',
+          serialShort: 'Serial',
+          vinShort: 'VIN',
+          mileageShort: 'Mileage',
+          colorShort: 'Color',
+          fobShort: 'FOB',
+          close: 'Close',
+        },
+        specs: {
+          viewSpecsLink: 'View Full Spec Sheet',
+          backToOverview: 'Back to Overview',
+          title: 'Full Specification Sheet',
+          allCategories: 'All',
+          loading: 'Loading specification sheet from Drive...',
+          error: 'Unable to load the specification sheet for this model.',
+          retryBtn: 'Retry',
+          verifiedAtLabel: 'Verified',
+          openSheetBtn: 'Open Source Sheet',
+          refreshBtn: 'Refresh',
+        },
       },
     },
     autoParts: {

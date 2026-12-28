@@ -1,26 +1,27 @@
 import {
   ArrowRight,
-  Check,
-  ExternalLink,
-  Plus,
   RefreshCw,
   RotateCcw,
   Search,
   ShoppingBag,
-  X,
 } from 'lucide-react';
 import { useEffect, useMemo, useRef, useState } from 'react';
-import { INITIAL_USED_VEHICLES } from '../data/catalogData';
-import { TranslationContent } from '../i18n/translations';
 import {
-  translateBrand,
-  translateCatalyticStatus,
-  translateColor,
-  translateDrClassification,
-  translateInspectionNotes,
-  translateModel,
-  translatePowertrain,
-} from '../i18n/vehicleTranslator';
+  buildVehicleModels,
+  INITIAL_VEHICLE_MODELS,
+  OFFICIAL_KEY_FEATURES_CSV,
+  OFFICIAL_MODELS_CSV,
+} from '../data/vehicleModelsData';
+import {
+  BRAND_DEFINITIONS,
+  formatRawPowertrainLabel,
+  getBrandMeta,
+  translateMileageRange,
+  translateModelTitle,
+  translateTrimDetail,
+  translateYearRange,
+} from '../i18n/modelTranslator';
+import { TranslationContent } from '../i18n/translations';
 import { formatDisplacementLabel } from '../services/customsEstimator';
 import {
   getMsUntilNextDailyRefresh,
@@ -33,13 +34,16 @@ import {
   ExchangeRateState,
   fetchLiveCnyToUsdRate,
 } from '../services/exchangeRate';
+import { resolveDriveFolderImagesByKeys } from '../services/googleDrive';
 import {
-  lookupPublicVehicleImageFromCommons,
-  mapMatrixToVehicles,
-  parseCsvMatrix,
-  resolveDriveFolderImagesBySerial,
-} from '../services/googleDrive';
-import { InquiryContext, Language, UsedVehicle } from '../types';
+  InquiryContext,
+  Language,
+  PriceRangeId,
+  RawPowertrainType,
+  UsedVehicle,
+  VehicleModel,
+} from '../types';
+import { ModelDetailModal } from './ModelDetailModal';
 import { PreOrderModal } from './PreOrderModal';
 
 interface UsedCarsPageProps {
@@ -48,15 +52,20 @@ interface UsedCarsPageProps {
   onOpenInquiry: (context: InquiryContext) => void;
 }
 
+const POWERTRAIN_ORDER: RawPowertrainType[] = ['ICE', 'HEV', 'PHEV', 'REEV', 'BEV'];
+
 export function UsedCarsPage({ language, copy, onOpenInquiry }: UsedCarsPageProps) {
-  const [vehicles, setVehicles] = useState<UsedVehicle[]>(INITIAL_USED_VEHICLES);
-  const [selectedVehicle, setSelectedVehicle] = useState<UsedVehicle | null>(null);
-  const [selectedVehicleIds, setSelectedVehicleIds] = useState<string[]>([]);
+  const modelCopy = copy.models;
+
+  const [models, setModels] = useState<VehicleModel[]>(INITIAL_VEHICLE_MODELS);
+  const [activeModel, setActiveModel] = useState<VehicleModel | null>(null);
+
+  // Reserved multi-vehicle Pre-Order selection state (populated when specific units exist under a modelId)
+  const [selectedVehiclesMap, setSelectedVehiclesMap] = useState<Record<string, UsedVehicle>>({});
   const [isPreOrderOpen, setIsPreOrderOpen] = useState(false);
 
-  // Image resolution caches: priority 1 = Drive folder by serial; priority 2 = public year/model image
+  // Drive image overrides keyed by Model ID from folder 18JvRZYeKeyPEsyMr7MUqNhdst9aS4FoF
   const [driveImageOverrides, setDriveImageOverrides] = useState<Record<string, string>>({});
-  const [commonsImageOverrides, setCommonsImageOverrides] = useState<Record<string, string>>({});
 
   const [fxRate, setFxRate] = useState<ExchangeRateState>({
     cnyToUsd: 0.138,
@@ -65,16 +74,14 @@ export function UsedCarsPage({ language, copy, onOpenInquiry }: UsedCarsPageProp
     updatedAt: '',
   });
   const [isLoadingFx, setIsLoadingFx] = useState(false);
-  const [isRefreshingInventory, setIsRefreshingInventory] = useState(false);
+  const [isRefreshingCatalog, setIsRefreshingCatalog] = useState(false);
 
-  // 6 Filter Dimensions + Search
+  // Model Filters: Brand Logo Bar + Powertrain + Price Range + Model Selector + Search
+  const [selectedBrandKey, setSelectedBrandKey] = useState<string>('all');
+  const [selectedPowertrain, setSelectedPowertrain] = useState<'all' | RawPowertrainType>('all');
+  const [selectedPriceRange, setSelectedPriceRange] = useState<PriceRangeId>('all');
+  const [selectedModelId, setSelectedModelId] = useState<string>('all');
   const [searchQuery, setSearchQuery] = useState('');
-  const [brandFilter, setBrandFilter] = useState('all');
-  const [modelFilter, setModelFilter] = useState('all');
-  const [powertrainFilter, setPowertrainFilter] = useState('all');
-  const [mileageFilter, setMileageFilter] = useState('all');
-  const [yearFilter, setYearFilter] = useState('all');
-  const [gradeFilter, setGradeFilter] = useState('all');
 
   const refreshFxRate = async () => {
     setIsLoadingFx(true);
@@ -86,11 +93,31 @@ export function UsedCarsPage({ language, copy, onOpenInquiry }: UsedCarsPageProp
     }
   };
 
-  const runFullInventoryRefresh = async (_reason: 'daily_1800' | 'manual') => {
-    setIsRefreshingInventory(true);
+  const applyServerSnapshot = (payload: {
+    modelsCsvText?: string | null;
+    keyFeaturesCsvText?: string | null;
+    driveImages?: Record<string, string>;
+  } | null) => {
+    if (!payload) return;
+    if (payload.modelsCsvText || payload.keyFeaturesCsvText) {
+      const rebuilt = buildVehicleModels(
+        payload.modelsCsvText || OFFICIAL_MODELS_CSV,
+        payload.keyFeaturesCsvText || OFFICIAL_KEY_FEATURES_CSV
+      );
+      if (rebuilt.length > 0) {
+        setModels(rebuilt);
+      }
+    }
+    if (payload.driveImages && Object.keys(payload.driveImages).length > 0) {
+      setDriveImageOverrides((prev) => ({ ...prev, ...payload.driveImages }));
+    }
+  };
+
+  const runCatalogRefresh = async () => {
+    setIsRefreshingCatalog(true);
     try {
       const fxPromise = refreshFxRate();
-      let nextVehicles: UsedVehicle[] = INITIAL_USED_VEHICLES;
+      let nextModels = models;
 
       try {
         const res = await fetch('/api/inventory/refresh', {
@@ -98,56 +125,61 @@ export function UsedCarsPage({ language, copy, onOpenInquiry }: UsedCarsPageProp
           cache: 'no-store',
         });
         if (res.ok) {
-          const payload = (await res.json()) as { csvText?: string | null };
-          if (payload.csvText) {
-            const parsed = mapMatrixToVehicles(parseCsvMatrix(payload.csvText));
-            if (parsed.length > 0) nextVehicles = parsed;
+          const payload = (await res.json()) as {
+            modelsCsvText?: string | null;
+            keyFeaturesCsvText?: string | null;
+            driveImages?: Record<string, string>;
+          };
+          applyServerSnapshot(payload);
+          if (payload.modelsCsvText || payload.keyFeaturesCsvText) {
+            const rebuilt = buildVehicleModels(
+              payload.modelsCsvText || OFFICIAL_MODELS_CSV,
+              payload.keyFeaturesCsvText || OFFICIAL_KEY_FEATURES_CSV
+            );
+            if (rebuilt.length > 0) nextModels = rebuilt;
           }
         }
       } catch {
-        // Retain local catalog if server refresh endpoint is unreachable
+        // Retain current catalog if server refresh is temporarily unavailable
       }
-      setVehicles(nextVehicles);
 
-      setCommonsImageOverrides({});
-      const freshImages = await resolveDriveFolderImagesBySerial(nextVehicles, true);
-      setDriveImageOverrides(freshImages);
+      const freshImages = await resolveDriveFolderImagesByKeys(
+        nextModels.map((m) => m.id),
+        true
+      );
+      if (Object.keys(freshImages).length > 0) {
+        setDriveImageOverrides(freshImages);
+      }
       markDailyRefreshCompleted(18, 0);
       await fxPromise;
     } finally {
-      setIsRefreshingInventory(false);
+      setIsRefreshingCatalog(false);
     }
   };
 
-  const refreshInventoryRef = useRef(runFullInventoryRefresh);
-  refreshInventoryRef.current = runFullInventoryRefresh;
+  const refreshRef = useRef(runCatalogRefresh);
+  refreshRef.current = runCatalogRefresh;
 
   useEffect(() => {
     refreshFxRate();
     initializeSlotIfUnset(18, 0);
 
-    // Sync any server-managed external CSV/Sheet snapshot on load
     fetch('/api/inventory', { cache: 'no-store' })
       .then((res) => (res.ok ? res.json() : null))
-      .then((payload: { csvText?: string | null } | null) => {
-        if (payload?.csvText) {
-          const parsed = mapMatrixToVehicles(parseCsvMatrix(payload.csvText));
-          if (parsed.length > 0) setVehicles(parsed);
-        }
-      })
+      .then((payload) => applyServerSnapshot(payload))
       .catch(() => {
-        // Use bundled official base CSV when no external server CSV is active
+        // Use embedded reference CSVs when offline
       });
 
     if (hasMissedScheduledRefresh(18, 0)) {
-      refreshInventoryRef.current('daily_1800');
+      refreshRef.current();
     }
 
     let timerId: number | null = null;
     const scheduleNext1800 = () => {
       const delayMs = getMsUntilNextDailyRefresh(18, 0);
       timerId = window.setTimeout(async () => {
-        await refreshInventoryRef.current('daily_1800');
+        await refreshRef.current();
         scheduleNext1800();
       }, delayMs);
     };
@@ -155,7 +187,7 @@ export function UsedCarsPage({ language, copy, onOpenInquiry }: UsedCarsPageProp
 
     const handleWakeCheck = () => {
       if (document.visibilityState === 'visible' && hasMissedScheduledRefresh(18, 0)) {
-        refreshInventoryRef.current('daily_1800');
+        refreshRef.current();
       }
     };
     window.addEventListener('focus', handleWakeCheck);
@@ -168,136 +200,124 @@ export function UsedCarsPage({ language, copy, onOpenInquiry }: UsedCarsPageProp
     };
   }, []);
 
-  // Priority 1: Match serial numbers in public Drive image folder; Priority 2: public Commons fallback for custom models
+  // Resolve Google Drive model photos indexed strictly by Model ID
   useEffect(() => {
     let cancelled = false;
-
-    resolveDriveFolderImagesBySerial(vehicles).then((matched) => {
+    resolveDriveFolderImagesByKeys(models.map((m) => m.id)).then((matched) => {
       if (!cancelled && Object.keys(matched).length > 0) {
         setDriveImageOverrides((prev) => ({ ...prev, ...matched }));
       }
     });
-
-    const missingPublicVehicles = vehicles.filter(
-      (v) => v.imageUrl.startsWith('/src/assets/images/') && !commonsImageOverrides[v.id]
-    );
-    if (missingPublicVehicles.length > 0) {
-      Promise.all(
-        missingPublicVehicles.slice(0, 8).map(async (v) => {
-          const url = await lookupPublicVehicleImageFromCommons(v.year, v.brand, v.model);
-          return url ? ([v.id, url] as const) : null;
-        })
-      ).then((entries) => {
-        if (cancelled) return;
-        const updates: Record<string, string> = {};
-        for (const entry of entries) {
-          if (entry) updates[entry[0]] = entry[1];
-        }
-        if (Object.keys(updates).length > 0) {
-          setCommonsImageOverrides((prev) => ({ ...prev, ...updates }));
-        }
-      });
-    }
-
     return () => {
       cancelled = true;
     };
-  }, [vehicles]);
+  }, [models]);
 
-  const resolveVehicleImage = (vehicle: UsedVehicle) =>
-    driveImageOverrides[vehicle.serialNumber] ||
-    commonsImageOverrides[vehicle.id] ||
-    vehicle.imageUrl;
+  const resolveModelImage = (model: VehicleModel) =>
+    driveImageOverrides[model.id] || model.imageUrl;
 
-  const toggleVehicleSelection = (vehicleId: string) => {
-    setSelectedVehicleIds((prev) =>
-      prev.includes(vehicleId) ? prev.filter((id) => id !== vehicleId) : [...prev, vehicleId]
-    );
+  const getModelRefUsd = (model: VehicleModel) =>
+    model.fobRefRmb > 0
+      ? convertRmbToUsdCeil100(model.fobRefRmb, fxRate.cnyToUsd)
+      : model.fobRefUsd;
+
+  const toggleVehicleSelection = (vehicle: UsedVehicle) => {
+    setSelectedVehiclesMap((prev) => {
+      const next = { ...prev };
+      if (next[vehicle.id]) {
+        delete next[vehicle.id];
+      } else {
+        next[vehicle.id] = vehicle;
+      }
+      return next;
+    });
   };
 
   const resetFilters = () => {
+    setSelectedBrandKey('all');
+    setSelectedPowertrain('all');
+    setSelectedPriceRange('all');
+    setSelectedModelId('all');
     setSearchQuery('');
-    setBrandFilter('all');
-    setModelFilter('all');
-    setPowertrainFilter('all');
-    setMileageFilter('all');
-    setYearFilter('all');
-    setGradeFilter('all');
   };
 
-  // Dynamic Filter Options derived from active dataset
-  const brandOptions = useMemo(
-    () => Array.from(new Set(vehicles.map((v) => v.brand))).sort(),
-    [vehicles]
-  );
-  const modelOptions = useMemo(
+  const brandCounts = useMemo(() => {
+    const counts: Record<string, number> = {};
+    for (const m of models) {
+      counts[m.brandKey] = (counts[m.brandKey] ?? 0) + 1;
+    }
+    return counts;
+  }, [models]);
+
+  const availablePowertrains = useMemo(() => {
+    const present = new Set(models.map((m) => m.rawPowertrain));
+    return POWERTRAIN_ORDER.filter((pt) => present.has(pt));
+  }, [models]);
+
+  // Brand-scoped model dropdown so clicking a brand logo lets users jump directly to its models
+  const modelDropdownOptions = useMemo(
     () =>
-      Array.from(
-        new Set(
-          vehicles
-            .filter((v) => brandFilter === 'all' || v.brand === brandFilter)
-            .map((v) => v.model)
-        )
-      ).sort(),
-    [vehicles, brandFilter]
-  );
-  const powertrainOptions = useMemo(
-    () => Array.from(new Set(vehicles.map((v) => v.powertrain))),
-    [vehicles]
-  );
-  const yearOptions = useMemo(
-    () => Array.from(new Set(vehicles.map((v) => v.year))).sort((a, b) => b - a),
-    [vehicles]
-  );
-  const gradeOptions = useMemo(
-    () => Array.from(new Set(vehicles.map((v) => v.grade))).sort(),
-    [vehicles]
+      models.filter(
+        (m) =>
+          (selectedBrandKey === 'all' || m.brandKey === selectedBrandKey) &&
+          (selectedPowertrain === 'all' || m.rawPowertrain === selectedPowertrain)
+      ),
+    [models, selectedBrandKey, selectedPowertrain]
   );
 
-  const filteredVehicles = useMemo(() => {
+  const filteredModels = useMemo(() => {
     const q = searchQuery.trim().toLowerCase();
-    return vehicles.filter((v) => {
+    return models.filter((m) => {
+      if (selectedBrandKey !== 'all' && m.brandKey !== selectedBrandKey) return false;
+      if (selectedPowertrain !== 'all' && m.rawPowertrain !== selectedPowertrain) return false;
+      if (selectedModelId !== 'all' && m.id !== selectedModelId) return false;
+
+      if (selectedPriceRange !== 'all') {
+        const usd = getModelRefUsd(m);
+        if (selectedPriceRange === 'under12k' && usd >= 12000) return false;
+        if (selectedPriceRange === '12kto20k' && (usd < 12000 || usd > 20000)) return false;
+        if (selectedPriceRange === '20kto35k' && (usd < 20000 || usd > 35000)) return false;
+        if (selectedPriceRange === 'over35k' && usd <= 35000) return false;
+      }
+
       if (q) {
-        const hay = `${v.serialNumber} ${v.brand} ${translateBrand(v.brand, language)} ${v.model} ${translateModel(v.model, language)} ${v.vin} ${v.plate}`.toLowerCase();
+        const brandMeta = getBrandMeta(m.brandKey);
+        const hay = [
+          m.id,
+          m.brandDisplay,
+          m.brandZh,
+          brandMeta?.label ?? '',
+          m.modelEn,
+          m.modelZh,
+          m.trimDetail,
+          translateTrimDetail(m.trimDetail, language),
+          m.rawPowertrain,
+        ]
+          .join(' ')
+          .toLowerCase();
         if (!hay.includes(q)) return false;
       }
-      if (brandFilter !== 'all' && v.brand !== brandFilter) return false;
-      if (modelFilter !== 'all' && v.model !== modelFilter) return false;
-      if (powertrainFilter !== 'all' && v.powertrain !== powertrainFilter) return false;
-      if (yearFilter !== 'all' && String(v.year) !== yearFilter) return false;
-      if (gradeFilter !== 'all' && v.grade !== gradeFilter) return false;
-      if (mileageFilter === 'lt20' && (!v.mileageRecorded || v.mileageKm >= 20000)) return false;
-      if (
-        mileageFilter === '20to50' &&
-        (!v.mileageRecorded || v.mileageKm < 20000 || v.mileageKm > 50000)
-      ) {
-        return false;
-      }
-      if (mileageFilter === 'gt50' && (!v.mileageRecorded || v.mileageKm <= 50000)) return false;
       return true;
     });
   }, [
-    vehicles,
-    language,
+    models,
+    selectedBrandKey,
+    selectedPowertrain,
+    selectedPriceRange,
+    selectedModelId,
     searchQuery,
-    brandFilter,
-    modelFilter,
-    powertrainFilter,
-    mileageFilter,
-    yearFilter,
-    gradeFilter,
+    language,
+    fxRate.cnyToUsd,
   ]);
 
-  const selectedVehiclesList = useMemo(() => {
-    const idSet = new Set(selectedVehicleIds);
-    return vehicles
-      .filter((v) => idSet.has(v.id))
-      .map((v) => ({
-        ...v,
-        imageUrl: resolveVehicleImage(v),
-      }));
-  }, [vehicles, selectedVehicleIds, driveImageOverrides, commonsImageOverrides]);
-
+  const selectedVehiclesList = useMemo(
+    () => Object.values(selectedVehiclesMap),
+    [selectedVehiclesMap]
+  );
+  const selectedVehicleIds = useMemo(
+    () => Object.keys(selectedVehiclesMap),
+    [selectedVehiclesMap]
+  );
   const selectedTotalUsd = useMemo(
     () =>
       selectedVehiclesList.reduce(
@@ -308,184 +328,229 @@ export function UsedCarsPage({ language, copy, onOpenInquiry }: UsedCarsPageProp
   );
 
   const hasActiveFilters =
-    searchQuery.trim() !== '' ||
-    brandFilter !== 'all' ||
-    modelFilter !== 'all' ||
-    powertrainFilter !== 'all' ||
-    mileageFilter !== 'all' ||
-    yearFilter !== 'all' ||
-    gradeFilter !== 'all';
+    selectedBrandKey !== 'all' ||
+    selectedPowertrain !== 'all' ||
+    selectedPriceRange !== 'all' ||
+    selectedModelId !== 'all' ||
+    searchQuery.trim() !== '';
 
   return (
     <main
-      className={`max-w-[1440px] mx-auto px-4 sm:px-8 py-12 lg:py-16 space-y-14 ${
+      className={`max-w-[1440px] mx-auto px-4 sm:px-8 py-10 lg:py-14 space-y-12 ${
         selectedVehiclesList.length > 0 ? 'pb-28' : ''
       }`}
     >
-      {/* Top Section: Benefits & 6-Step Vehicle Delivery Chain */}
-      <section className="space-y-8">
-        <div className="max-w-3xl space-y-3">
-          <p className="text-xs font-mono tracking-widest text-zinc-400">{copy.eyebrow}</p>
-          <h1 className="font-display text-3xl sm:text-5xl font-semibold tracking-tight text-zinc-100 [text-wrap:balance]">
-            {copy.title}
-          </h1>
-          <p className="text-base text-zinc-400 leading-relaxed">{copy.subtitle}</p>
-        </div>
-
-        <div className="space-y-4">
-          <h2 className="font-display text-lg sm:text-xl font-semibold text-zinc-200">
-            {copy.chainTitle}
-          </h2>
-          <div className="grid grid-cols-1 md:grid-cols-2 lg:grid-cols-3 gap-4">
-            {copy.chainSteps.map((item, idx) => (
-              <div
-                key={item.step}
-                className="relative rounded-xl bg-[#121215] border border-zinc-800/80 p-5 sm:p-6 flex flex-col justify-between gap-3"
-              >
-                <div className="flex items-center justify-between">
-                  <span className="font-mono text-xs font-semibold text-zinc-400">{item.step}</span>
-                  {idx < copy.chainSteps.length - 1 && (
-                    <ArrowRight className="w-3.5 h-3.5 text-zinc-600 hidden lg:block" aria-hidden="true" />
-                  )}
-                </div>
-                <div className="space-y-1.5">
-                  <h3 className="font-display text-base font-semibold text-zinc-100">
-                    {item.title}
-                  </h3>
-                  <p className="text-xs sm:text-sm text-zinc-400 leading-relaxed">
-                    {item.description}
-                  </p>
-                </div>
+      {/* JECA 6-Step Delivery & Protection Chain */}
+      <section className="space-y-4 pb-8 border-b border-zinc-800/70">
+        <h2 className="font-display text-lg sm:text-xl font-semibold text-zinc-200">
+          {copy.chainTitle}
+        </h2>
+        <div className="grid grid-cols-1 md:grid-cols-2 lg:grid-cols-3 gap-4">
+          {copy.chainSteps.map((item, idx) => (
+            <div
+              key={item.step}
+              className="rounded-xl bg-[#121215] border border-zinc-800/80 p-5 flex flex-col justify-between gap-2.5"
+            >
+              <div className="flex items-center justify-between">
+                <span className="font-mono text-xs font-semibold text-zinc-400">{item.step}</span>
+                {idx < copy.chainSteps.length - 1 && (
+                  <ArrowRight
+                    className="w-3.5 h-3.5 text-zinc-600 hidden lg:block"
+                    aria-hidden="true"
+                  />
+                )}
               </div>
-            ))}
-          </div>
+              <div className="space-y-1">
+                <h3 className="font-display text-base font-semibold text-zinc-100">
+                  {item.title}
+                </h3>
+                <p className="text-xs sm:text-sm text-zinc-400 leading-relaxed">
+                  {item.description}
+                </p>
+              </div>
+            </div>
+          ))}
         </div>
       </section>
 
-      {/* 6-Dimension Inventory Filter Bar */}
-      <section className="space-y-4">
-        <div className="rounded-xl bg-[#121215] border border-zinc-800/80 p-5 space-y-4">
-          <div className="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-4 xl:grid-cols-7 gap-3">
-            {/* Search */}
-            <div className="sm:col-span-2 lg:col-span-2 xl:col-span-1 relative">
-              <Search className="w-3.5 h-3.5 text-zinc-500 absolute left-3 top-1/2 -translate-y-1/2 pointer-events-none" />
-              <input
-                type="text"
-                value={searchQuery}
-                onChange={(e) => setSearchQuery(e.target.value)}
-                placeholder={copy.filters.searchPlaceholder}
-                className="w-full pl-8 pr-3 py-2 rounded-md bg-zinc-950 border border-zinc-800 text-xs text-zinc-100 placeholder:text-zinc-500 focus:outline-none focus:border-zinc-500"
-              />
-            </div>
+      {/* Page Intro + Brand Logo Bar + Filters */}
+      <section className="space-y-8">
+        <div className="max-w-3xl space-y-3">
+          <p className="text-xs font-mono tracking-widest text-zinc-400">{modelCopy.eyebrow}</p>
+          <h1 className="font-display text-3xl sm:text-5xl font-semibold tracking-tight text-zinc-100 [text-wrap:balance]">
+            {modelCopy.title}
+          </h1>
+          <p className="text-sm sm:text-base text-zinc-400 leading-relaxed">{modelCopy.subtitle}</p>
+        </div>
 
-            {/* Brand */}
-            <select
-              aria-label={copy.filters.brand}
-              value={brandFilter}
-              onChange={(e) => {
-                setBrandFilter(e.target.value);
-                setModelFilter('all');
-              }}
-              className="px-3 py-2 rounded-md bg-zinc-950 border border-zinc-800 text-xs text-zinc-200 focus:outline-none focus:border-zinc-500"
-            >
-              <option value="all">
-                {copy.filters.brand}: {copy.filters.all}
-              </option>
-              {brandOptions.map((b) => (
-                <option key={b} value={b}>
-                  {translateBrand(b, language)}
-                </option>
-              ))}
-            </select>
-
-            {/* Model */}
-            <select
-              aria-label={copy.filters.model}
-              value={modelFilter}
-              onChange={(e) => setModelFilter(e.target.value)}
-              className="px-3 py-2 rounded-md bg-zinc-950 border border-zinc-800 text-xs text-zinc-200 focus:outline-none focus:border-zinc-500"
-            >
-              <option value="all">
-                {copy.filters.model}: {copy.filters.all}
-              </option>
-              {modelOptions.map((m) => (
-                <option key={m} value={m}>
-                  {translateModel(m, language)}
-                </option>
-              ))}
-            </select>
-
-            {/* Powertrain */}
-            <select
-              aria-label={copy.filters.powertrain}
-              value={powertrainFilter}
-              onChange={(e) => setPowertrainFilter(e.target.value)}
-              className="px-3 py-2 rounded-md bg-zinc-950 border border-zinc-800 text-xs text-zinc-200 focus:outline-none focus:border-zinc-500"
-            >
-              <option value="all">
-                {copy.filters.powertrain}: {copy.filters.all}
-              </option>
-              {powertrainOptions.map((p) => (
-                <option key={p} value={p}>
-                  {translatePowertrain(p, language)}
-                </option>
-              ))}
-            </select>
-
-            {/* Mileage */}
-            <select
-              aria-label={copy.filters.mileage}
-              value={mileageFilter}
-              onChange={(e) => setMileageFilter(e.target.value)}
-              className="px-3 py-2 rounded-md bg-zinc-950 border border-zinc-800 text-xs text-zinc-200 focus:outline-none focus:border-zinc-500"
-            >
-              <option value="all">
-                {copy.filters.mileage}: {copy.filters.all}
-              </option>
-              <option value="lt20">{copy.filters.mileageLt20}</option>
-              <option value="20to50">{copy.filters.mileage20to50}</option>
-              <option value="gt50">{copy.filters.mileageGt50}</option>
-            </select>
-
-            {/* Year */}
-            <select
-              aria-label={copy.filters.year}
-              value={yearFilter}
-              onChange={(e) => setYearFilter(e.target.value)}
-              className="px-3 py-2 rounded-md bg-zinc-950 border border-zinc-800 text-xs text-zinc-200 focus:outline-none focus:border-zinc-500"
-            >
-              <option value="all">
-                {copy.filters.year}: {copy.filters.all}
-              </option>
-              {yearOptions.map((y) => (
-                <option key={y} value={String(y)}>
-                  {y}
-                </option>
-              ))}
-            </select>
-
-            {/* Grade */}
-            <select
-              aria-label={copy.filters.grade}
-              value={gradeFilter}
-              onChange={(e) => setGradeFilter(e.target.value)}
-              className="px-3 py-2 rounded-md bg-zinc-950 border border-zinc-800 text-xs text-zinc-200 focus:outline-none focus:border-zinc-500"
-            >
-              <option value="all">
-                {copy.filters.grade}: {copy.filters.all}
-              </option>
-              {gradeOptions.map((g) => (
-                <option key={g} value={g}>
-                  {copy.card.gradePrefix} {g}
-                </option>
-              ))}
-            </select>
+        {/* Top Official Brand Logo Selector Bar */}
+        <div className="space-y-3">
+          <div className="flex items-center justify-between gap-2">
+            <span className="text-xs font-mono tracking-wider text-zinc-400 uppercase">
+              {modelCopy.brandBarLabel}
+            </span>
+            <span className="text-xs font-mono tabular-nums text-zinc-500">
+              {filteredModels.length} / {models.length}
+            </span>
           </div>
 
-          <div className="flex flex-col sm:flex-row sm:items-center justify-between gap-2 pt-2 border-t border-zinc-800/70 text-xs text-zinc-400">
+          <div
+            className="grid grid-cols-2 sm:grid-cols-4 lg:grid-cols-8 gap-2.5"
+            role="group"
+            aria-label={modelCopy.brandBarLabel}
+          >
+            <button
+              type="button"
+              onClick={() => {
+                setSelectedBrandKey('all');
+                setSelectedModelId('all');
+              }}
+              className={`h-20 rounded-xl border px-3 flex flex-col items-center justify-center gap-1 transition-all cursor-pointer ${
+                selectedBrandKey === 'all'
+                  ? 'bg-zinc-100 border-zinc-100 text-zinc-950'
+                  : 'bg-[#121215] border-zinc-800/90 text-zinc-200 hover:border-zinc-600'
+              }`}
+            >
+              <span className="font-display text-sm font-semibold">{modelCopy.allBrands}</span>
+              <span
+                className={`font-mono tabular-nums text-[11px] ${
+                  selectedBrandKey === 'all' ? 'text-zinc-600' : 'text-zinc-500'
+                }`}
+              >
+                {models.length}
+              </span>
+            </button>
+
+            {BRAND_DEFINITIONS.map((brand) => {
+              const count = brandCounts[brand.key] ?? 0;
+              if (count === 0) return null;
+              const isActive = selectedBrandKey === brand.key;
+              return (
+                <button
+                  key={brand.key}
+                  type="button"
+                  onClick={() => {
+                    setSelectedBrandKey(isActive ? 'all' : brand.key);
+                    setSelectedModelId('all');
+                  }}
+                  aria-pressed={isActive}
+                  className={`h-20 rounded-xl border px-3 flex flex-col items-center justify-center gap-2 transition-all cursor-pointer ${
+                    isActive
+                      ? 'bg-zinc-100 border-zinc-100 text-zinc-950'
+                      : 'bg-[#121215] border-zinc-800/90 text-zinc-300 hover:border-zinc-500 hover:text-zinc-100'
+                  }`}
+                >
+                  <img
+                    src={brand.logoPath}
+                    alt={brand.label}
+                    className={`h-7 w-auto max-w-[84px] object-contain transition-all ${
+                      isActive ? 'invert' : 'opacity-90'
+                    }`}
+                  />
+                  <span
+                    className={`text-[11px] font-medium flex items-center gap-1.5 ${
+                      isActive ? 'text-zinc-900' : 'text-zinc-400'
+                    }`}
+                  >
+                    <span>{brand.label}</span>
+                    <span className={isActive ? 'text-zinc-500 font-mono tabular-nums' : 'text-zinc-600 font-mono tabular-nums'}>
+                      {count}
+                    </span>
+                  </span>
+                </button>
+              );
+            })}
+          </div>
+        </div>
+
+        {/* Lower Filter Controls: Powertrain, Price Range, Brand-Scoped Model Selector, Search */}
+        <div className="rounded-xl bg-[#121215] border border-zinc-800/80 p-4 sm:p-5 space-y-4">
+          <div className="flex flex-col lg:flex-row lg:items-center justify-between gap-4">
+            {/* Powertrain Segmented Filter */}
+            <div className="flex flex-wrap items-center gap-1.5" role="group" aria-label={copy.filters.powertrain}>
+              <button
+                type="button"
+                onClick={() => {
+                  setSelectedPowertrain('all');
+                  setSelectedModelId('all');
+                }}
+                className={`px-3 py-1.5 rounded-md text-xs font-medium transition-colors cursor-pointer ${
+                  selectedPowertrain === 'all'
+                    ? 'bg-zinc-100 text-zinc-950 font-semibold'
+                    : 'bg-zinc-950 border border-zinc-800 text-zinc-300 hover:border-zinc-600'
+                }`}
+              >
+                {modelCopy.allPowertrains}
+              </button>
+              {availablePowertrains.map((pt) => {
+                const isActive = selectedPowertrain === pt;
+                return (
+                  <button
+                    key={pt}
+                    type="button"
+                    onClick={() => {
+                      setSelectedPowertrain(isActive ? 'all' : pt);
+                      setSelectedModelId('all');
+                    }}
+                    className={`px-3 py-1.5 rounded-md text-xs font-medium transition-colors cursor-pointer ${
+                      isActive
+                        ? 'bg-zinc-100 text-zinc-950 font-semibold'
+                        : 'bg-zinc-950 border border-zinc-800 text-zinc-300 hover:border-zinc-600'
+                    }`}
+                  >
+                    {formatRawPowertrainLabel(pt, language)}
+                  </button>
+                );
+              })}
+            </div>
+
+            {/* Price Range, Model Selector & Search */}
+            <div className="grid grid-cols-1 sm:grid-cols-3 gap-2.5 lg:w-auto lg:min-w-[540px]">
+              <select
+                aria-label={modelCopy.priceRangeLabel}
+                value={selectedPriceRange}
+                onChange={(e) => setSelectedPriceRange(e.target.value as PriceRangeId)}
+                className="px-3 py-2 rounded-md bg-zinc-950 border border-zinc-800 text-xs text-zinc-200 focus:outline-none focus:border-zinc-500"
+              >
+                <option value="all">{modelCopy.priceRanges.all}</option>
+                <option value="under12k">{modelCopy.priceRanges.under12k}</option>
+                <option value="12kto20k">{modelCopy.priceRanges.from12kTo20k}</option>
+                <option value="20kto35k">{modelCopy.priceRanges.from20kTo35k}</option>
+                <option value="over35k">{modelCopy.priceRanges.over35k}</option>
+              </select>
+
+              <select
+                aria-label={modelCopy.modelSelectLabel}
+                value={selectedModelId}
+                onChange={(e) => setSelectedModelId(e.target.value)}
+                className="px-3 py-2 rounded-md bg-zinc-950 border border-zinc-800 text-xs text-zinc-200 focus:outline-none focus:border-zinc-500"
+              >
+                <option value="all">{modelCopy.allModels}</option>
+                {modelDropdownOptions.map((m) => (
+                  <option key={m.id} value={m.id}>
+                    {translateModelTitle(m.modelZh, m.modelEn, language)} · {m.rawPowertrain} ({m.id})
+                  </option>
+                ))}
+              </select>
+
+              <div className="relative">
+                <Search className="w-3.5 h-3.5 text-zinc-500 absolute left-3 top-1/2 -translate-y-1/2 pointer-events-none" />
+                <input
+                  type="text"
+                  value={searchQuery}
+                  onChange={(e) => setSearchQuery(e.target.value)}
+                  placeholder={modelCopy.searchPlaceholder}
+                  className="w-full pl-8 pr-3 py-2 rounded-md bg-zinc-950 border border-zinc-800 text-xs text-zinc-100 placeholder:text-zinc-500 focus:outline-none focus:border-zinc-500"
+                />
+              </div>
+            </div>
+          </div>
+
+          {/* Meta & FX Bar */}
+          <div className="flex flex-col sm:flex-row sm:items-center justify-between gap-2 pt-3 border-t border-zinc-800/70 text-xs text-zinc-400">
             <div className="flex flex-wrap items-center gap-x-3 gap-y-1">
               <span className="font-mono tabular-nums text-zinc-200">
-                {filteredVehicles.length} {copy.filters.countLabel}
+                {filteredModels.length} {modelCopy.countLabel}
               </span>
               <span aria-hidden="true" className="text-zinc-600">
                 ·
@@ -507,12 +572,12 @@ export function UsedCarsPage({ language, copy, onOpenInquiry }: UsedCarsPageProp
             <div className="flex items-center gap-3 shrink-0">
               <button
                 type="button"
-                onClick={() => runFullInventoryRefresh('manual')}
-                disabled={isRefreshingInventory}
+                onClick={runCatalogRefresh}
+                disabled={isRefreshingCatalog}
                 className="inline-flex items-center gap-1.5 text-zinc-400 hover:text-zinc-100 transition-colors cursor-pointer disabled:opacity-50"
               >
                 <RefreshCw
-                  className={`w-3 h-3 ${isRefreshingInventory ? 'animate-spin' : ''}`}
+                  className={`w-3 h-3 ${isRefreshingCatalog ? 'animate-spin' : ''}`}
                 />
                 <span>{copy.fx.refreshInventoryBtn}</span>
               </button>
@@ -539,125 +604,125 @@ export function UsedCarsPage({ language, copy, onOpenInquiry }: UsedCarsPageProp
           </div>
         </div>
 
-        {/* Vehicle Grid */}
-        {filteredVehicles.length === 0 ? (
+        {/* Model Cards Grid */}
+        {filteredModels.length === 0 ? (
           <div className="rounded-xl bg-[#121215] border border-zinc-800/80 py-16 px-6 text-center space-y-4">
             <h3 className="font-display text-xl font-semibold text-zinc-100">
-              {copy.emptyState.title}
+              {modelCopy.emptyTitle}
             </h3>
-            <p className="text-sm text-zinc-400 max-w-md mx-auto">{copy.emptyState.desc}</p>
+            <p className="text-sm text-zinc-400 max-w-md mx-auto">{modelCopy.emptyDesc}</p>
             <button
               type="button"
               onClick={resetFilters}
               className="px-5 py-2.5 rounded-md bg-zinc-100 hover:bg-white text-zinc-950 text-xs font-semibold transition-colors cursor-pointer"
             >
-              {copy.emptyState.resetBtn}
+              {copy.filters.reset}
             </button>
           </div>
         ) : (
           <div className="grid grid-cols-1 md:grid-cols-2 lg:grid-cols-3 gap-6">
-            {filteredVehicles.map((vehicle) => {
-              const isSelected = selectedVehicleIds.includes(vehicle.id);
-              const resolvedImage = resolveVehicleImage(vehicle);
+            {filteredModels.map((model) => {
+              const brandMeta = getBrandMeta(model.brandKey);
+              const resolvedImage = resolveModelImage(model);
+              const refFobUsd = getModelRefUsd(model);
+              const modelTitle = translateModelTitle(model.modelZh, model.modelEn, language);
+              const trimLabel = translateTrimDetail(model.trimDetail, language);
+
               return (
                 <article
-                  key={vehicle.id}
-                  onClick={() => setSelectedVehicle(vehicle)}
-                  className={`group flex flex-col rounded-xl overflow-hidden bg-[#121215] border transition-all duration-200 hover:-translate-y-0.5 cursor-pointer ${
-                    isSelected
-                      ? 'border-zinc-200 ring-1 ring-zinc-300/60'
-                      : 'border-zinc-800/80 hover:border-zinc-600/80'
-                  }`}
+                  key={model.id}
+                  onClick={() => setActiveModel(model)}
+                  className="group flex flex-col rounded-xl overflow-hidden bg-[#121215] border border-zinc-800/80 hover:border-zinc-500/80 transition-all duration-200 hover:-translate-y-0.5 cursor-pointer"
                 >
-                  {/* Vehicle Image with Top-Right Grade Label */}
+                  {/* Clean Uniform 4:3 Image (Zero overlay pills) */}
                   <div className="relative aspect-[4/3] bg-zinc-950 overflow-hidden border-b border-zinc-800/70">
                     <img
                       key={resolvedImage}
                       src={resolvedImage}
-                      alt={`${translateBrand(vehicle.brand, language)} ${translateModel(vehicle.model, language)}`}
+                      alt={`${brandMeta?.label ?? model.brandDisplay} ${modelTitle}`}
                       loading="lazy"
                       referrerPolicy="no-referrer"
                       onError={(ev) => {
                         const target = ev.currentTarget;
                         if (target.dataset.fallbackApplied === '1') return;
                         target.dataset.fallbackApplied = '1';
-                        target.src = vehicle.fallbackImageUrl;
+                        target.src = model.fallbackImageUrl;
                       }}
                       className="w-full h-full object-cover transition-transform duration-500 ease-out group-hover:scale-[1.03]"
                     />
-                    <div className="absolute inset-0 bg-gradient-to-t from-black/55 via-transparent to-transparent" />
-                    <span className="absolute top-3 left-3 px-2 py-0.5 rounded bg-black/80 border border-zinc-700/80 font-mono text-[11px] text-zinc-300">
-                      #{vehicle.serialNumber}
-                    </span>
-                    <span className="absolute top-3 right-3 px-2.5 py-1 rounded bg-black/85 border border-zinc-600/80 font-mono text-xs font-semibold text-zinc-100 tracking-wide">
-                      {copy.card.gradePrefix} {vehicle.grade}
-                    </span>
+                    <div className="absolute inset-0 bg-gradient-to-t from-black/45 via-transparent to-transparent" />
                   </div>
 
-                  {/* Card Details: Model, Year, Mileage, Price */}
+                  {/* Card Content */}
                   <div className="p-5 sm:p-6 flex-1 flex flex-col justify-between gap-4">
                     <div className="space-y-1.5">
-                      <div className="flex flex-wrap items-center gap-x-2 gap-y-0.5 text-xs text-zinc-400">
-                        <span>{translateBrand(vehicle.brand, language)}</span>
-                        <span aria-hidden="true">·</span>
-                        <span>{translateColor(vehicle.color, language)}</span>
-                        <span aria-hidden="true">·</span>
-                        <span>
-                          {translatePowertrain(vehicle.powertrain, language)} ·{' '}
-                          <span className="font-mono">
-                            {formatDisplacementLabel(vehicle.rawPowertrain, vehicle.displacementCc)}
+                      <div className="flex items-center justify-between gap-2 text-xs text-zinc-400">
+                        <div className="flex items-center gap-2 min-w-0">
+                          {brandMeta && (
+                            <img
+                              src={brandMeta.logoPath}
+                              alt={brandMeta.label}
+                              className="h-3.5 w-auto max-w-[36px] object-contain opacity-90 shrink-0"
+                            />
+                          )}
+                          <span className="truncate font-medium text-zinc-300">
+                            {brandMeta?.names[language] ?? model.brandDisplay}
                           </span>
-                        </span>
+                          <span aria-hidden="true" className="text-zinc-600">
+                            ·
+                          </span>
+                          <span className="font-mono text-[11px] text-zinc-500 truncate">
+                            {model.id}
+                          </span>
+                        </div>
                       </div>
+
                       <h3 className="font-display text-xl font-semibold text-zinc-100">
-                        {translateModel(vehicle.model, language)}
+                        {modelTitle}
                       </h3>
+                      <p className="text-xs text-zinc-400 line-clamp-1">{trimLabel}</p>
                     </div>
 
+                    {/* Specs Strip */}
                     <div className="grid grid-cols-3 gap-3 pt-3 border-t border-zinc-800/80">
                       <div>
-                        <span className="block text-[11px] text-zinc-500">{copy.card.year}</span>
-                        <span className="font-mono tabular-nums text-sm font-medium text-zinc-200">
-                          {vehicle.year}
+                        <span className="block text-[11px] text-zinc-500">
+                          {modelCopy.refYearLabel}
+                        </span>
+                        <span className="font-mono tabular-nums text-xs sm:text-sm font-medium text-zinc-200">
+                          {translateYearRange(model.yearRange, language)}
                         </span>
                       </div>
                       <div>
-                        <span className="block text-[11px] text-zinc-500">{copy.card.mileage}</span>
-                        <span className="font-mono tabular-nums text-sm font-medium text-zinc-200">
-                          {vehicle.mileageRecorded
-                            ? `${vehicle.mileageKm.toLocaleString()} ${copy.card.kmUnit}`
-                            : copy.card.mileagePending}
+                        <span className="block text-[11px] text-zinc-500">
+                          {modelCopy.refMileageLabel}
+                        </span>
+                        <span className="font-mono tabular-nums text-xs sm:text-sm font-medium text-zinc-200">
+                          {translateMileageRange(model.mileageRange, language)}
                         </span>
                       </div>
                       <div className="text-right">
-                        <span className="block text-[11px] text-zinc-500">{copy.card.fobPrice}</span>
+                        <span className="block text-[11px] text-zinc-500">
+                          {modelCopy.refFobLabel}
+                        </span>
                         <span className="font-mono tabular-nums text-sm font-semibold text-white">
-                          ${convertRmbToUsdCeil100(vehicle.fobPriceRmb, fxRate.cnyToUsd).toLocaleString()}
+                          ${refFobUsd.toLocaleString()}
                         </span>
                       </div>
                     </div>
 
-                    <div className="pt-2 flex items-center justify-between gap-2">
-                      <span className="inline-flex items-center gap-1.5 text-xs font-medium text-zinc-300 group-hover:text-white">
-                        <span>{copy.card.inspectBtn}</span>
+                    {/* Footer Row */}
+                    <div className="pt-2 flex items-center justify-between gap-2 text-xs">
+                      <span className="text-zinc-400 font-mono truncate">
+                        {model.rawPowertrain}
+                        {model.rawPowertrain !== 'BEV' && model.displacementCc > 0
+                          ? ` · ${formatDisplacementLabel(model.rawPowertrain, model.displacementCc).split(' ')[0]}`
+                          : ''}
+                      </span>
+                      <span className="inline-flex items-center gap-1.5 font-medium text-zinc-200 group-hover:text-white shrink-0">
+                        <span>{modelCopy.viewDetailsBtn}</span>
                         <ArrowRight className="w-3.5 h-3.5 transition-transform duration-200 group-hover:translate-x-1" />
                       </span>
-
-                      <button
-                        type="button"
-                        onClick={(e) => {
-                          e.stopPropagation();
-                          toggleVehicleSelection(vehicle.id);
-                        }}
-                        className={`inline-flex items-center gap-1.5 px-3 py-1.5 rounded-md text-xs font-semibold transition-colors whitespace-nowrap shrink-0 cursor-pointer ${
-                          isSelected
-                            ? 'bg-zinc-100 text-zinc-950 hover:bg-white'
-                            : 'bg-zinc-900 text-zinc-200 border border-zinc-700 hover:border-zinc-500 hover:text-white'
-                        }`}
-                      >
-                        {isSelected ? <Check className="w-3.5 h-3.5" /> : <Plus className="w-3.5 h-3.5" />}
-                        <span>{isSelected ? copy.card.selectedForOrder : copy.card.selectForOrder}</span>
-                      </button>
                     </div>
                   </div>
                 </article>
@@ -667,175 +732,38 @@ export function UsedCarsPage({ language, copy, onOpenInquiry }: UsedCarsPageProp
         )}
       </section>
 
-      {/* Vehicle Inspection & Quote Detail Modal */}
-      {selectedVehicle && (
-        <div
-          className="fixed inset-0 z-50 flex items-center justify-center p-4 bg-black/80 backdrop-blur-sm"
-          role="dialog"
-          aria-modal="true"
-        >
-          <div className="relative w-full max-w-2xl rounded-xl bg-[#121215] border border-zinc-800 overflow-hidden shadow-2xl max-h-[90vh] overflow-y-auto">
-            <div className="relative h-56 sm:h-64 bg-zinc-950">
-              <img
-                key={resolveVehicleImage(selectedVehicle)}
-                src={resolveVehicleImage(selectedVehicle)}
-                alt={translateModel(selectedVehicle.model, language)}
-                referrerPolicy="no-referrer"
-                onError={(ev) => {
-                  const target = ev.currentTarget;
-                  if (target.dataset.fallbackApplied === '1') return;
-                  target.dataset.fallbackApplied = '1';
-                  target.src = selectedVehicle.fallbackImageUrl;
-                }}
-                className="w-full h-full object-cover"
-              />
-              <div className="absolute inset-0 bg-gradient-to-t from-[#121215] via-black/30 to-transparent" />
-              <button
-                type="button"
-                onClick={() => setSelectedVehicle(null)}
-                aria-label={copy.modal.close}
-                className="absolute top-4 right-4 w-9 h-9 inline-flex items-center justify-center rounded-md bg-black/75 border border-zinc-700 text-zinc-200 hover:text-white cursor-pointer"
-              >
-                <X className="w-4 h-4" />
-              </button>
-              <div className="absolute bottom-4 left-6 right-6 flex items-end justify-between gap-4">
-                <div>
-                  <p className="text-xs font-mono text-zinc-300">
-                    #{selectedVehicle.serialNumber} · {translateBrand(selectedVehicle.brand, language)}
-                  </p>
-                  <h3 className="font-display text-2xl sm:text-3xl font-semibold text-white">
-                    {translateModel(selectedVehicle.model, language)}
-                  </h3>
-                </div>
-                <span className="px-3 py-1 rounded bg-black/85 border border-zinc-600 font-mono text-sm font-semibold text-white shrink-0">
-                  {copy.card.gradePrefix} {selectedVehicle.grade}
-                </span>
-              </div>
-            </div>
+      {/* Bottom Reference Price Annotation (Required) */}
+      <section className="rounded-xl bg-[#121215] border border-zinc-800/80 px-5 py-4 sm:px-6 sm:py-5 text-center space-y-1">
+        <p className="text-sm sm:text-base font-semibold text-zinc-100">
+          {modelCopy.referencePriceNotice}
+        </p>
+        <p className="text-xs text-zinc-400 max-w-2xl mx-auto leading-relaxed">
+          {modelCopy.referencePriceNoteDetail}
+        </p>
+      </section>
 
-            <div className="p-6 space-y-6">
-              <div className="grid grid-cols-2 sm:grid-cols-3 gap-4 text-sm">
-                <div>
-                  <span className="block text-xs text-zinc-500">{copy.modal.serialLabel}</span>
-                  <span className="font-mono text-zinc-100">{selectedVehicle.serialNumber}</span>
-                </div>
-                <div>
-                  <span className="block text-xs text-zinc-500">{copy.modal.vin}</span>
-                  <span className="font-mono text-xs text-zinc-100 break-all">
-                    {selectedVehicle.vin}
-                  </span>
-                </div>
-                <div>
-                  <span className="block text-xs text-zinc-500">{copy.card.mileage}</span>
-                  <span className="font-mono tabular-nums text-zinc-100">
-                    {selectedVehicle.mileageRecorded
-                      ? `${selectedVehicle.mileageKm.toLocaleString()} ${copy.card.kmUnit}`
-                      : copy.card.mileagePending}
-                  </span>
-                </div>
-                <div>
-                  <span className="block text-xs text-zinc-500">{copy.modal.color}</span>
-                  <span className="text-zinc-100">
-                    {translateColor(selectedVehicle.color, language)}
-                  </span>
-                </div>
-                <div>
-                  <span className="block text-xs text-zinc-500">{copy.modal.powertrain}</span>
-                  <span className="text-zinc-100">
-                    {translatePowertrain(selectedVehicle.powertrain, language)} ·{' '}
-                    <span className="font-mono text-zinc-300">
-                      {formatDisplacementLabel(
-                        selectedVehicle.rawPowertrain,
-                        selectedVehicle.displacementCc
-                      )}
-                    </span>
-                  </span>
-                </div>
-                <div>
-                  <span className="block text-xs text-zinc-500">{copy.card.year}</span>
-                  <span className="font-mono tabular-nums text-zinc-100">{selectedVehicle.year}</span>
-                </div>
-                <div className="col-span-2 sm:col-span-3 pt-2 border-t border-zinc-800/80">
-                  <span className="block text-xs text-zinc-500">{copy.modal.exteriorCheck}</span>
-                  <span className="text-zinc-200 whitespace-pre-line">
-                    {translateInspectionNotes(selectedVehicle.inspectionNotes, language)}
-                  </span>
-                </div>
-                <div>
-                  <span className="block text-xs text-zinc-500">{copy.modal.drClass}</span>
-                  <span className="text-zinc-100">
-                    {translateDrClassification(selectedVehicle.drClassification, language)}
-                  </span>
-                </div>
-                <div>
-                  <span className="block text-xs text-zinc-500">{copy.modal.catalytic}</span>
-                  <span className="text-zinc-100">
-                    {translateCatalyticStatus(selectedVehicle.catalyticStatus, language)}
-                  </span>
-                </div>
-                <div>
-                  <span className="block text-xs text-zinc-500">{copy.modal.fobUsd}</span>
-                  <span className="font-mono tabular-nums text-base font-semibold text-white">
-                    ${convertRmbToUsdCeil100(selectedVehicle.fobPriceRmb, fxRate.cnyToUsd).toLocaleString()} USD
-                  </span>
-                </div>
-              </div>
+      {/* Model Detail Modal (Key Features + Reserved Specific Vehicles Interface) */}
+      <ModelDetailModal
+        model={activeModel}
+        imageUrl={activeModel ? resolveModelImage(activeModel) : ''}
+        language={language}
+        cnyToUsd={fxRate.cnyToUsd}
+        copy={modelCopy}
+        gradePrefix={copy.card.gradePrefix}
+        selectedVehicleIds={selectedVehicleIds}
+        onToggleVehicleSelection={toggleVehicleSelection}
+        onOpenPreOrder={() => setIsPreOrderOpen(true)}
+        onRequestSourcing={(m, refFobUsd) => {
+          setActiveModel(null);
+          onOpenInquiry({
+            subject: `[${m.id}] ${m.brandDisplay} ${translateModelTitle(m.modelZh, m.modelEn, language)} · ${m.rawPowertrain} · Ref. FOB $${refFobUsd.toLocaleString()} USD`,
+            category: 'used-cars',
+          });
+        }}
+        onClose={() => setActiveModel(null)}
+      />
 
-              <div className="pt-4 border-t border-zinc-800 flex flex-col sm:flex-row gap-3">
-                {selectedVehicle.chaboshiPcUrl && (
-                  <a
-                    href={selectedVehicle.chaboshiPcUrl}
-                    target="_blank"
-                    rel="noreferrer"
-                    className="inline-flex items-center justify-center gap-2 px-4 py-2.5 rounded-md border border-zinc-700 text-zinc-200 hover:bg-zinc-800 text-xs font-medium transition-colors"
-                  >
-                    <ExternalLink className="w-3.5 h-3.5" />
-                    <span>{copy.modal.chaboshiReport}</span>
-                  </a>
-                )}
-                <button
-                  type="button"
-                  onClick={() => toggleVehicleSelection(selectedVehicle.id)}
-                  className={`inline-flex items-center justify-center gap-2 px-4 py-2.5 rounded-md text-xs font-semibold transition-colors cursor-pointer ${
-                    selectedVehicleIds.includes(selectedVehicle.id)
-                      ? 'bg-zinc-200 text-zinc-950 hover:bg-white'
-                      : 'border border-zinc-700 text-zinc-100 hover:bg-zinc-800'
-                  }`}
-                >
-                  {selectedVehicleIds.includes(selectedVehicle.id) ? (
-                    <Check className="w-3.5 h-3.5" />
-                  ) : (
-                    <Plus className="w-3.5 h-3.5" />
-                  )}
-                  <span>
-                    {selectedVehicleIds.includes(selectedVehicle.id)
-                      ? copy.modal.selectedForOrder
-                      : copy.modal.selectForOrder}
-                  </span>
-                </button>
-                <button
-                  type="button"
-                  onClick={() => {
-                    const v = selectedVehicle;
-                    const usd = convertRmbToUsdCeil100(v.fobPriceRmb, fxRate.cnyToUsd);
-                    setSelectedVehicle(null);
-                    onOpenInquiry({
-                      subject: `[#${v.serialNumber}] ${translateModel(v.model, language)} · VIN ${v.vin} · FOB $${usd.toLocaleString()} USD`,
-                      category: 'used-cars',
-                    });
-                  }}
-                  className="flex-1 inline-flex items-center justify-center gap-2 px-5 py-2.5 rounded-md bg-zinc-100 hover:bg-white text-zinc-950 text-xs font-semibold transition-colors cursor-pointer"
-                >
-                  <span>{copy.modal.requestQuote}</span>
-                  <ArrowRight className="w-3.5 h-3.5" />
-                </button>
-              </div>
-            </div>
-          </div>
-        </div>
-      )}
-
-      {/* Sticky Multi-Vehicle Pre-Order Selection Bar */}
+      {/* Sticky Multi-Vehicle Pre-Order Selection Bar (shown when concrete units are selected) */}
       {selectedVehiclesList.length > 0 && (
         <div className="fixed bottom-0 inset-x-0 z-40 bg-[#121215]/95 backdrop-blur-md border-t border-zinc-700/90 shadow-2xl">
           <div className="max-w-[1440px] mx-auto px-4 sm:px-8 py-3 flex items-center justify-between gap-4">
@@ -858,7 +786,7 @@ export function UsedCarsPage({ language, copy, onOpenInquiry }: UsedCarsPageProp
             <div className="flex items-center gap-2.5 shrink-0">
               <button
                 type="button"
-                onClick={() => setSelectedVehicleIds([])}
+                onClick={() => setSelectedVehiclesMap({})}
                 className="px-3 py-2 rounded-md border border-zinc-700 text-xs font-medium text-zinc-300 hover:text-white transition-colors cursor-pointer"
               >
                 {copy.selectionBar.clearSelection}
@@ -876,7 +804,7 @@ export function UsedCarsPage({ language, copy, onOpenInquiry }: UsedCarsPageProp
         </div>
       )}
 
-      {/* Multi-Vehicle Pre-Order Confirmation Modal */}
+      {/* Multi-Vehicle Pre-Order Confirmation Modal (with customs landed cost estimation) */}
       <PreOrderModal
         isOpen={isPreOrderOpen}
         language={language}
@@ -884,8 +812,14 @@ export function UsedCarsPage({ language, copy, onOpenInquiry }: UsedCarsPageProp
         cnyToUsd={fxRate.cnyToUsd}
         copy={copy.preOrder}
         gradePrefix={copy.card.gradePrefix}
-        onRemoveVehicle={(id) => setSelectedVehicleIds((prev) => prev.filter((item) => item !== id))}
-        onOrderConfirmed={() => setSelectedVehicleIds([])}
+        onRemoveVehicle={(id) =>
+          setSelectedVehiclesMap((prev) => {
+            const next = { ...prev };
+            delete next[id];
+            return next;
+          })
+        }
+        onOrderConfirmed={() => setSelectedVehiclesMap({})}
         onClose={() => setIsPreOrderOpen(false)}
       />
     </main>

@@ -3,10 +3,11 @@ export type PageRoute = 'home' | 'used-cars' | 'auto-parts' | 'motorcycles';
 export type Language = 'pt' | 'es' | 'zh' | 'en';
 
 export type PowertrainCategory = 'Gasolina' | 'Híbrido' | 'Elétrico';
-export type RawPowertrainType = 'ICE' | 'BEV' | 'PHEV' | 'HEV';
+export type RawPowertrainType = 'ICE' | 'BEV' | 'PHEV' | 'HEV' | 'REEV';
 
 export interface UsedVehicle {
   id: string;
+  modelId?: string;
   serialNumber: string;
   plate: string;
   vin: string;
@@ -32,6 +33,60 @@ export interface UsedVehicle {
   fobPriceRmb: number;
   imageUrl: string;
   fallbackImageUrl: string;
+}
+
+export interface ModelKeyFeatures {
+  modelId: string;
+  summary: string;
+  comfort: string[];
+  performance: string[];
+  safetyTech: string[];
+  updatedAt?: string;
+}
+
+export interface VehicleModel {
+  id: string;
+  brandZh: string;
+  brandKey: string;
+  brandDisplay: string;
+  modelZh: string;
+  modelEn: string;
+  trimDetail: string;
+  rawPowertrain: RawPowertrainType;
+  powertrain: PowertrainCategory;
+  displacementCc: number;
+  yearRange: string;
+  mileageRange: string;
+  purchasePriceRmb: number;
+  fobRefRmb: number;
+  fobRefUsd: number;
+  imageUrl: string;
+  fallbackImageUrl: string;
+  keyFeatures: ModelKeyFeatures;
+}
+
+export type PriceRangeId = 'all' | 'under12k' | '12kto20k' | '20kto35k' | 'over35k';
+
+export interface SpecItem {
+  label: string;
+  value: string;
+  note: string;
+}
+
+export interface SpecCategoryGroup {
+  category: string;
+  items: SpecItem[];
+}
+
+export interface ModelSpecSheet {
+  modelId: string;
+  title: string;
+  sheetId: string;
+  sheetUrl: string;
+  verifiedAt: string;
+  sources: string;
+  metadata: Array<{ label: string; value: string }>;
+  categories: SpecCategoryGroup[];
 }
 
 export type PartCategoryId = 'filters' | 'ignition' | 'chassis' | 'wipers' | 'brakes';

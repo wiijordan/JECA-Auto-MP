@@ -68,15 +68,15 @@ const COUNTRY_RULES: Record<CountryCode, CountryTaxRule> = {
   MX: {
     freightUsd: 1550,
     portAndBrokerUsd: 520,
-    vatRate: { BEV: 0.16, PHEV: 0.16, HEV: 0.16, ICE: 0.16 },
+    vatRate: { BEV: 0.16, PHEV: 0.16, HEV: 0.16, REEV: 0.16, ICE: 0.16 },
     dutyRate: (pt, cc) => {
       if (pt === 'BEV') return 0.35;
-      if (pt === 'PHEV' || pt === 'HEV') return 0.4;
+      if (pt === 'PHEV' || pt === 'HEV' || pt === 'REEV') return 0.4;
       return cc > 1600 ? 0.5 : 0.45;
     },
     exciseRate: (pt, cc) => {
       if (pt === 'BEV') return 0;
-      if (pt === 'PHEV' || pt === 'HEV') return 0.02;
+      if (pt === 'PHEV' || pt === 'HEV' || pt === 'REEV') return 0.02;
       return cc > 1800 ? 0.05 : 0.025;
     },
     note: {
@@ -89,16 +89,16 @@ const COUNTRY_RULES: Record<CountryCode, CountryTaxRule> = {
   GT: {
     freightUsd: 1600,
     portAndBrokerUsd: 460,
-    vatRate: { BEV: 0.12, PHEV: 0.12, HEV: 0.12, ICE: 0.12 },
+    vatRate: { BEV: 0.12, PHEV: 0.12, HEV: 0.12, REEV: 0.12, ICE: 0.12 },
     dutyRate: (pt, cc) => {
       if (pt === 'BEV') return 0.0;
-      if (pt === 'PHEV' || pt === 'HEV') return 0.05;
+      if (pt === 'PHEV' || pt === 'HEV' || pt === 'REEV') return 0.05;
       return cc > 1800 ? 0.2 : 0.15;
     },
     exciseRate: (pt, cc) => {
       if (pt === 'BEV') return 0.0;
       if (pt === 'PHEV') return 0.05;
-      if (pt === 'HEV') return 0.07;
+      if (pt === 'HEV' || pt === 'REEV') return 0.07;
       return cc > 1800 ? 0.15 : 0.1;
     },
     note: {
@@ -111,17 +111,17 @@ const COUNTRY_RULES: Record<CountryCode, CountryTaxRule> = {
   CR: {
     freightUsd: 1650,
     portAndBrokerUsd: 520,
-    vatRate: { BEV: 0.04, PHEV: 0.13, HEV: 0.13, ICE: 0.13 },
+    vatRate: { BEV: 0.04, PHEV: 0.13, HEV: 0.13, REEV: 0.13, ICE: 0.13 },
     dutyRate: (pt, cc) => {
       if (pt === 'BEV') return 0.0;
       if (pt === 'PHEV') return 0.03;
-      if (pt === 'HEV') return 0.05;
+      if (pt === 'HEV' || pt === 'REEV') return 0.05;
       return cc > 1800 ? 0.12 : 0.1;
     },
     exciseRate: (pt, cc) => {
       if (pt === 'BEV') return 0.02;
       if (pt === 'PHEV') return 0.1;
-      if (pt === 'HEV') return 0.15;
+      if (pt === 'HEV' || pt === 'REEV') return 0.15;
       if (cc > 2000) return 0.36;
       if (cc > 1600) return 0.28;
       return 0.2;
@@ -136,16 +136,16 @@ const COUNTRY_RULES: Record<CountryCode, CountryTaxRule> = {
   PA: {
     freightUsd: 1550,
     portAndBrokerUsd: 450,
-    vatRate: { BEV: 0.0, PHEV: 0.07, HEV: 0.07, ICE: 0.07 },
+    vatRate: { BEV: 0.0, PHEV: 0.07, HEV: 0.07, REEV: 0.07, ICE: 0.07 },
     dutyRate: (pt, cc) => {
       if (pt === 'BEV') return 0.0;
       if (pt === 'PHEV') return 0.05;
-      if (pt === 'HEV') return 0.08;
+      if (pt === 'HEV' || pt === 'REEV') return 0.08;
       return cc > 1800 ? 0.2 : 0.15;
     },
     exciseRate: (pt, cc) => {
       if (pt === 'BEV') return 0.0;
-      if (pt === 'PHEV' || pt === 'HEV') return 0.0;
+      if (pt === 'PHEV' || pt === 'HEV' || pt === 'REEV') return 0.0;
       return cc > 1800 ? 0.05 : 0.02;
     },
     note: {
@@ -158,15 +158,15 @@ const COUNTRY_RULES: Record<CountryCode, CountryTaxRule> = {
   HN: {
     freightUsd: 1650,
     portAndBrokerUsd: 480,
-    vatRate: { BEV: 0.0, PHEV: 0.15, HEV: 0.15, ICE: 0.15 },
+    vatRate: { BEV: 0.0, PHEV: 0.15, HEV: 0.15, REEV: 0.15, ICE: 0.15 },
     dutyRate: (pt, cc) => {
       if (pt === 'BEV') return 0.0;
-      if (pt === 'PHEV' || pt === 'HEV') return 0.08;
+      if (pt === 'PHEV' || pt === 'HEV' || pt === 'REEV') return 0.08;
       return cc > 1800 ? 0.15 : 0.1;
     },
     exciseRate: (pt, cc) => {
       if (pt === 'BEV') return 0.0;
-      if (pt === 'PHEV' || pt === 'HEV') return 0.05;
+      if (pt === 'PHEV' || pt === 'HEV' || pt === 'REEV') return 0.05;
       return cc > 1800 ? 0.15 : 0.1;
     },
     note: {
@@ -179,15 +179,15 @@ const COUNTRY_RULES: Record<CountryCode, CountryTaxRule> = {
   SV: {
     freightUsd: 1620,
     portAndBrokerUsd: 460,
-    vatRate: { BEV: 0.0, PHEV: 0.13, HEV: 0.13, ICE: 0.13 },
+    vatRate: { BEV: 0.0, PHEV: 0.13, HEV: 0.13, REEV: 0.13, ICE: 0.13 },
     dutyRate: (pt, cc) => {
       if (pt === 'BEV') return 0.0;
-      if (pt === 'PHEV' || pt === 'HEV') return 0.05;
+      if (pt === 'PHEV' || pt === 'HEV' || pt === 'REEV') return 0.05;
       return cc > 1800 ? 0.25 : 0.2;
     },
     exciseRate: (pt, cc) => {
       if (pt === 'BEV') return 0.0;
-      if (pt === 'PHEV' || pt === 'HEV') return 0.02;
+      if (pt === 'PHEV' || pt === 'HEV' || pt === 'REEV') return 0.02;
       return cc > 1800 ? 0.05 : 0.03;
     },
     note: {
@@ -200,15 +200,15 @@ const COUNTRY_RULES: Record<CountryCode, CountryTaxRule> = {
   NI: {
     freightUsd: 1650,
     portAndBrokerUsd: 480,
-    vatRate: { BEV: 0.0, PHEV: 0.15, HEV: 0.15, ICE: 0.15 },
+    vatRate: { BEV: 0.0, PHEV: 0.15, HEV: 0.15, REEV: 0.15, ICE: 0.15 },
     dutyRate: (pt, cc) => {
       if (pt === 'BEV') return 0.0;
-      if (pt === 'PHEV' || pt === 'HEV') return 0.05;
+      if (pt === 'PHEV' || pt === 'HEV' || pt === 'REEV') return 0.05;
       return cc > 1800 ? 0.15 : 0.1;
     },
     exciseRate: (pt, cc) => {
       if (pt === 'BEV') return 0.0;
-      if (pt === 'PHEV' || pt === 'HEV') return 0.08;
+      if (pt === 'PHEV' || pt === 'HEV' || pt === 'REEV') return 0.08;
       return cc > 1800 ? 0.25 : 0.15;
     },
     note: {
@@ -221,10 +221,10 @@ const COUNTRY_RULES: Record<CountryCode, CountryTaxRule> = {
   BZ: {
     freightUsd: 1700,
     portAndBrokerUsd: 490,
-    vatRate: { BEV: 0.125, PHEV: 0.125, HEV: 0.125, ICE: 0.125 },
+    vatRate: { BEV: 0.125, PHEV: 0.125, HEV: 0.125, REEV: 0.125, ICE: 0.125 },
     dutyRate: (pt, cc) => {
       if (pt === 'BEV') return 0.1;
-      if (pt === 'PHEV' || pt === 'HEV') return 0.2;
+      if (pt === 'PHEV' || pt === 'HEV' || pt === 'REEV') return 0.2;
       return cc > 1800 ? 0.45 : 0.35;
     },
     exciseRate: (pt, cc) => {
@@ -241,15 +241,15 @@ const COUNTRY_RULES: Record<CountryCode, CountryTaxRule> = {
   CO: {
     freightUsd: 1600,
     portAndBrokerUsd: 520,
-    vatRate: { BEV: 0.05, PHEV: 0.05, HEV: 0.19, ICE: 0.19 },
+    vatRate: { BEV: 0.05, PHEV: 0.05, HEV: 0.19, REEV: 0.05, ICE: 0.19 },
     dutyRate: (pt, cc) => {
       if (pt === 'BEV') return 0.05;
-      if (pt === 'PHEV') return 0.08;
+      if (pt === 'PHEV' || pt === 'REEV') return 0.08;
       if (pt === 'HEV') return 0.1;
       return cc > 1800 ? 0.35 : 0.35;
     },
     exciseRate: (pt, cc) => {
-      if (pt === 'BEV' || pt === 'PHEV') return 0.0;
+      if (pt === 'BEV' || pt === 'PHEV' || pt === 'REEV') return 0.0;
       if (pt === 'HEV') return 0.08;
       return cc > 1800 ? 0.16 : 0.08;
     },
@@ -263,11 +263,11 @@ const COUNTRY_RULES: Record<CountryCode, CountryTaxRule> = {
   CL: {
     freightUsd: 1550,
     portAndBrokerUsd: 440,
-    vatRate: { BEV: 0.19, PHEV: 0.19, HEV: 0.19, ICE: 0.19 },
+    vatRate: { BEV: 0.19, PHEV: 0.19, HEV: 0.19, REEV: 0.19, ICE: 0.19 },
     dutyRate: () => 0.0,
     exciseRate: (pt, cc) => {
       if (pt === 'BEV') return 0.0;
-      if (pt === 'PHEV' || pt === 'HEV') return 0.015;
+      if (pt === 'PHEV' || pt === 'HEV' || pt === 'REEV') return 0.015;
       return cc > 1800 ? 0.045 : 0.025;
     },
     note: {
@@ -280,10 +280,10 @@ const COUNTRY_RULES: Record<CountryCode, CountryTaxRule> = {
   PE: {
     freightUsd: 1500,
     portAndBrokerUsd: 450,
-    vatRate: { BEV: 0.18, PHEV: 0.18, HEV: 0.18, ICE: 0.18 },
+    vatRate: { BEV: 0.18, PHEV: 0.18, HEV: 0.18, REEV: 0.18, ICE: 0.18 },
     dutyRate: () => 0.06,
     exciseRate: (pt, cc) => {
-      if (pt === 'BEV' || pt === 'PHEV' || pt === 'HEV') return 0.0;
+      if (pt === 'BEV' || pt === 'PHEV' || pt === 'HEV' || pt === 'REEV') return 0.0;
       return cc > 1800 ? 0.12 : 0.08;
     },
     note: {
@@ -296,15 +296,15 @@ const COUNTRY_RULES: Record<CountryCode, CountryTaxRule> = {
   EC: {
     freightUsd: 1600,
     portAndBrokerUsd: 490,
-    vatRate: { BEV: 0.0, PHEV: 0.15, HEV: 0.15, ICE: 0.15 },
+    vatRate: { BEV: 0.0, PHEV: 0.15, HEV: 0.15, REEV: 0.15, ICE: 0.15 },
     dutyRate: (pt, cc) => {
       if (pt === 'BEV') return 0.0;
-      if (pt === 'PHEV' || pt === 'HEV') return 0.1;
+      if (pt === 'PHEV' || pt === 'HEV' || pt === 'REEV') return 0.1;
       return cc > 1800 ? 0.35 : 0.3;
     },
     exciseRate: (pt, cc) => {
       if (pt === 'BEV') return 0.0;
-      if (pt === 'PHEV' || pt === 'HEV') return 0.05;
+      if (pt === 'PHEV' || pt === 'HEV' || pt === 'REEV') return 0.05;
       return cc > 1800 ? 0.18 : 0.12;
     },
     note: {
@@ -317,14 +317,14 @@ const COUNTRY_RULES: Record<CountryCode, CountryTaxRule> = {
   AR: {
     freightUsd: 1850,
     portAndBrokerUsd: 580,
-    vatRate: { BEV: 0.21, PHEV: 0.21, HEV: 0.21, ICE: 0.21 },
+    vatRate: { BEV: 0.21, PHEV: 0.21, HEV: 0.21, REEV: 0.21, ICE: 0.21 },
     dutyRate: (pt) => {
-      if (pt === 'BEV' || pt === 'PHEV' || pt === 'HEV') return 0.16;
+      if (pt === 'BEV' || pt === 'PHEV' || pt === 'HEV' || pt === 'REEV') return 0.16;
       return 0.35;
     },
     exciseRate: (pt, cc) => {
       if (pt === 'BEV') return 0.04;
-      if (pt === 'PHEV' || pt === 'HEV') return 0.06;
+      if (pt === 'PHEV' || pt === 'HEV' || pt === 'REEV') return 0.06;
       return cc > 1800 ? 0.12 : 0.08;
     },
     note: {
@@ -337,11 +337,11 @@ const COUNTRY_RULES: Record<CountryCode, CountryTaxRule> = {
   BR: {
     freightUsd: 1850,
     portAndBrokerUsd: 620,
-    vatRate: { BEV: 0.18, PHEV: 0.18, HEV: 0.18, ICE: 0.18 },
+    vatRate: { BEV: 0.18, PHEV: 0.18, HEV: 0.18, REEV: 0.18, ICE: 0.18 },
     dutyRate: () => 0.35,
     exciseRate: (pt, cc) => {
       if (pt === 'BEV') return 0.18;
-      if (pt === 'PHEV' || pt === 'HEV') return 0.21;
+      if (pt === 'PHEV' || pt === 'HEV' || pt === 'REEV') return 0.21;
       return cc > 1800 ? 0.26 : 0.22;
     },
     note: {
@@ -354,15 +354,15 @@ const COUNTRY_RULES: Record<CountryCode, CountryTaxRule> = {
   UY: {
     freightUsd: 1850,
     portAndBrokerUsd: 540,
-    vatRate: { BEV: 0.22, PHEV: 0.22, HEV: 0.22, ICE: 0.22 },
+    vatRate: { BEV: 0.22, PHEV: 0.22, HEV: 0.22, REEV: 0.22, ICE: 0.22 },
     dutyRate: (pt) => {
       if (pt === 'BEV') return 0.0;
-      if (pt === 'PHEV' || pt === 'HEV') return 0.12;
+      if (pt === 'PHEV' || pt === 'HEV' || pt === 'REEV') return 0.12;
       return 0.23;
     },
     exciseRate: (pt, cc) => {
       if (pt === 'BEV') return 0.0;
-      if (pt === 'PHEV' || pt === 'HEV') return 0.05;
+      if (pt === 'PHEV' || pt === 'HEV' || pt === 'REEV') return 0.05;
       return cc > 1800 ? 0.25 : 0.2;
     },
     note: {
@@ -375,15 +375,15 @@ const COUNTRY_RULES: Record<CountryCode, CountryTaxRule> = {
   DO: {
     freightUsd: 1800,
     portAndBrokerUsd: 520,
-    vatRate: { BEV: 0.09, PHEV: 0.18, HEV: 0.18, ICE: 0.18 },
+    vatRate: { BEV: 0.09, PHEV: 0.18, HEV: 0.18, REEV: 0.18, ICE: 0.18 },
     dutyRate: (pt) => {
       if (pt === 'BEV') return 0.1;
-      if (pt === 'PHEV' || pt === 'HEV') return 0.12;
+      if (pt === 'PHEV' || pt === 'HEV' || pt === 'REEV') return 0.12;
       return 0.2;
     },
     exciseRate: (pt, cc) => {
       if (pt === 'BEV') return 0.06;
-      if (pt === 'PHEV' || pt === 'HEV') return 0.1;
+      if (pt === 'PHEV' || pt === 'HEV' || pt === 'REEV') return 0.1;
       return cc > 1800 ? 0.17 : 0.14;
     },
     note: {
@@ -396,10 +396,10 @@ const COUNTRY_RULES: Record<CountryCode, CountryTaxRule> = {
   OTHER: {
     freightUsd: 1650,
     portAndBrokerUsd: 500,
-    vatRate: { BEV: 0.12, PHEV: 0.15, HEV: 0.15, ICE: 0.15 },
+    vatRate: { BEV: 0.12, PHEV: 0.15, HEV: 0.15, REEV: 0.15, ICE: 0.15 },
     dutyRate: (pt, cc) => {
       if (pt === 'BEV') return 0.08;
-      if (pt === 'PHEV' || pt === 'HEV') return 0.12;
+      if (pt === 'PHEV' || pt === 'HEV' || pt === 'REEV') return 0.12;
       return cc > 1800 ? 0.25 : 0.2;
     },
     exciseRate: (pt, cc) => {

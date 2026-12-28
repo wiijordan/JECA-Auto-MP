@@ -220,7 +220,67 @@ async function trySendEmail(subject: string, text: string, html: string, replyTo
 const REFRESH_HOUR = 18;
 const REFRESH_MINUTE = 0;
 const REFRESH_TIMEZONE = process.env.INVENTORY_REFRESH_TZ || 'Asia/Shanghai';
-const DRIVE_VEHICLE_IMAGES_FOLDER_ID = '1VlllJkazIP5idFTVTZsHqHYjoLUjDNy9';
+const DRIVE_VEHICLE_IMAGES_FOLDER_ID = '18JvRZYeKeyPEsyMr7MUqNhdst9aS4FoF';
+const KEY_FEATURES_SHEET_ID =
+  process.env.KEY_FEATURES_SHEET_ID?.trim() || '1GTFzN7M4OMPAYlJG0lKuDZyWkfNpyP2k8Knn84IPYYQ';
+
+interface AvailableVehicleRecord {
+  id: string;
+  modelId: string;
+  serialNumber: string;
+  plate: string;
+  vin: string;
+  brand: string;
+  model: string;
+  powertrain: 'Gasolina' | 'Híbrido' | 'Elétrico';
+  rawPowertrain: 'ICE' | 'BEV' | 'PHEV' | 'HEV' | 'REEV';
+  displacementCc: number;
+  year: number;
+  mileageKm: number;
+  mileageRecorded: boolean;
+  grade: string;
+  color: string;
+  assemblyDate: string;
+  catalyticStatus: string;
+  inspectionNotes: string;
+  deductionAmount: number;
+  deductionSettled: string;
+  chaboshiPcUrl: string;
+  chaboshiMobileUrl: string;
+  buybackEligible: string;
+  drClassification: string;
+  fobPriceRmb: number;
+  imageUrl: string;
+  fallbackImageUrl: string;
+}
+
+interface DriveSpecSheetRef {
+  sheetId: string;
+  title: string;
+  sheetUrl: string;
+}
+
+interface ParsedSpecItem {
+  label: string;
+  value: string;
+  note: string;
+}
+
+interface ParsedSpecCategoryGroup {
+  category: string;
+  items: ParsedSpecItem[];
+}
+
+interface ParsedModelSpecSheet {
+  modelId: string;
+  title: string;
+  sheetId: string;
+  sheetUrl: string;
+  verifiedAt: string;
+  sources: string;
+  metadata: Array<{ label: string; value: string }>;
+  categories: ParsedSpecCategoryGroup[];
+}
 
 interface InventorySyncState {
   lastRefreshedAt: string;
@@ -230,7 +290,11 @@ interface InventorySyncState {
   lastReason: 'startup' | 'daily_1800' | 'manual';
   hasExternalSource: boolean;
   csvText: string | null;
+  modelsCsvText: string | null;
+  keyFeaturesCsvText: string | null;
+  availableVehiclesCount: number;
   driveImages: Record<string, string>;
+  specSheetIds: string[];
 }
 
 function getTimeZoneWallParts(date: Date, timeZone: string) {
@@ -311,10 +375,191 @@ const inventorySyncState: InventorySyncState = {
   timeZone: REFRESH_TIMEZONE,
   refreshHour: REFRESH_HOUR,
   lastReason: 'startup',
-  hasExternalSource: Boolean(process.env.INVENTORY_CSV_URL || process.env.INVENTORY_SHEET_ID),
+  hasExternalSource: Boolean(
+    process.env.INVENTORY_CSV_URL ||
+      process.env.INVENTORY_SHEET_ID ||
+      process.env.MODELS_CSV_URL ||
+      process.env.INVENTORY_VEHICLES_CSV_URL
+  ),
   csvText: null,
+  modelsCsvText: null,
+  keyFeaturesCsvText: null,
+  availableVehiclesCount: 0,
   driveImages: {},
+  specSheetIds: [],
 };
+
+let driveSpecSheetMap: Record<string, DriveSpecSheetRef> = {};
+const parsedSpecSheetCache: Record<string, { fetchedAt: number; data: ParsedModelSpecSheet }> = {};
+const SPEC_CACHE_TTL_MS = 1000 * 60 * 30;
+
+let availableVehiclesByModelId: Record<string, AvailableVehicleRecord[]> = {};
+let allAvailableVehicles: AvailableVehicleRecord[] = [];
+
+function parseServerCsvMatrix(csvText: string): string[][] {
+  const rows: string[][] = [];
+  let row: string[] = [];
+  let field = '';
+  let inQuotes = false;
+  const text = csvText.replace(/^\uFEFF/, '');
+
+  for (let i = 0; i < text.length; i++) {
+    const ch = text[i];
+    const next = text[i + 1];
+    if (inQuotes) {
+      if (ch === '"' && next === '"') {
+        field += '"';
+        i++;
+      } else if (ch === '"') {
+        inQuotes = false;
+      } else {
+        field += ch;
+      }
+    } else if (ch === '"') {
+      inQuotes = true;
+    } else if (ch === ',') {
+      row.push(field.trim());
+      field = '';
+    } else if (ch === '\r' && next === '\n') {
+      row.push(field.trim());
+      rows.push(row);
+      row = [];
+      field = '';
+      i++;
+    } else if (ch === '\n' || ch === '\r') {
+      row.push(field.trim());
+      rows.push(row);
+      row = [];
+      field = '';
+    } else {
+      field += ch;
+    }
+  }
+  if (field.length > 0 || row.length > 0) {
+    row.push(field.trim());
+    rows.push(row);
+  }
+  return rows.filter((r) => r.some((cell) => cell.trim() !== ''));
+}
+
+function parseAvailableVehiclesCsv(
+  csvText: string,
+  driveImages: Record<string, string>
+): AvailableVehicleRecord[] {
+  const matrix = parseServerCsvMatrix(csvText);
+  if (matrix.length < 2) return [];
+  const headers = matrix[0].map((h) => h.replace(/\s+/g, ' ').trim());
+  const findCol = (keywords: string[]) =>
+    headers.findIndex((h) => keywords.some((kw) => h.toLowerCase().includes(kw.toLowerCase())));
+
+  const idxModelId = findCol(['车型id', 'modelid', 'model id', 'model_id']);
+  const idxSerial = findCol(['序列号', 'serial', 'série', 'serie', '编号']);
+  const idxPlate = findCol(['车牌', 'plate', 'placa', 'matrícula']);
+  const idxVin = findCol(['车架号', 'vin', 'chassi']);
+  const idxBrand = findCol(['品牌', 'brand', 'marca']);
+  const idxModel = findCol(['车型', 'model', 'modelo']);
+  const idxPowertrain = findCol(['动总', '动力', 'powertrain', 'fuel', 'motor']);
+  const idxDisplacement = findCol(['排量', 'displacement', 'cilindrada', 'cc']);
+  const idxYear = findCol(['年款', '年份', 'year', 'ano', 'año']);
+  const idxMileage = findCol(['里程', 'mileage', 'km', 'quilometr']);
+  const idxDate = findCol(['集结日期', 'date', 'fecha', 'data']);
+  const idxColor = findCol(['颜色', 'color', 'cor']);
+  const idxCatalytic = findCol(['三元催化', 'catalytic']);
+  const idxExterior = findCol(['外观内饰', 'inspection', 'check']);
+  const idxDeduction = findCol(['减值金额', 'deduction']);
+  const idxSettled = findCol(['结清', 'settled']);
+  const idxPcUrl = findCol(['电脑版', 'pc']);
+  const idxMobileUrl = findCol(['手机版', 'mobile']);
+  const idxGrade = findCol(['检测评级', '检测等级', '车况等级', 'grade', 'grado']);
+  const idxBuyback = findCol(['回购标准', 'buyback']);
+  const idxDr = findCol(['d、r', 'd/r', '分类']);
+  const idxPrice = findCol(['结算价格', 'fob', 'price', 'precio', 'preço']);
+  const idxImage = findCol(['图片', 'image', 'foto', 'photo']);
+
+  const records: AvailableVehicleRecord[] = [];
+  for (let i = 1; i < matrix.length; i++) {
+    const row = matrix[i];
+    const get = (idx: number) => (idx >= 0 && idx < row.length ? row[idx].trim() : '');
+    const modelId = get(idxModelId);
+    const serialNumber = get(idxSerial) || `UNIT-${String(i).padStart(3, '0')}`;
+    const model = get(idxModel) || modelId;
+    if (!modelId || !model) continue;
+
+    const ptRaw = (get(idxPowertrain) || 'ICE').toUpperCase();
+    let rawPowertrain: 'ICE' | 'BEV' | 'PHEV' | 'HEV' | 'REEV' = 'ICE';
+    if (ptRaw.includes('REEV') || ptRaw.includes('E-POWER') || ptRaw.includes('增程')) {
+      rawPowertrain = 'REEV';
+    } else if (ptRaw.includes('PHEV') || ptRaw.includes('DM-I') || ptRaw.includes('插电')) {
+      rawPowertrain = 'PHEV';
+    } else if (ptRaw.includes('HEV') || ptRaw.includes('双擎') || ptRaw.includes('混动')) {
+      rawPowertrain = 'HEV';
+    } else if (ptRaw.includes('BEV') || ptRaw.includes('纯电')) {
+      rawPowertrain = 'BEV';
+    }
+
+    const powertrain: 'Gasolina' | 'Híbrido' | 'Elétrico' =
+      rawPowertrain === 'BEV'
+        ? 'Elétrico'
+        : rawPowertrain === 'ICE'
+          ? 'Gasolina'
+          : 'Híbrido';
+
+    const dispRaw = get(idxDisplacement).replace(/,/g, '');
+    const dispMatch = dispRaw.match(/[\d.]+/);
+    const dispVal = dispMatch ? parseFloat(dispMatch[0]) : 0;
+    const displacementCc =
+      rawPowertrain === 'BEV'
+        ? 0
+        : dispVal > 0
+          ? dispVal < 10
+            ? Math.round(dispVal * 1000)
+            : Math.round(dispVal)
+          : 1498;
+
+    const yearMatch = get(idxYear).match(/(20\d{2})/);
+    const year = yearMatch ? parseInt(yearMatch[1], 10) : 2024;
+    const mileageRaw = get(idxMileage).toLowerCase();
+    const mileageNumMatch = mileageRaw.match(/[\d.]+/);
+    const mileageRecorded = Boolean(mileageNumMatch);
+    const mileageKm = mileageNumMatch
+      ? Math.round(parseFloat(mileageNumMatch[0]) * (mileageRaw.includes('万') ? 10000 : 1))
+      : 0;
+    const fobPriceRmb = Math.round(parseFloat(get(idxPrice).replace(/[^\d.]/g, '')) || 0);
+    const deductionAmount = Math.round(parseFloat(get(idxDeduction).replace(/[^\d.]/g, '')) || 0);
+    const imgFallback = driveImages[modelId] || '/src/assets/images/used_car_suv_metallic_1796287062645.jpg';
+
+    records.push({
+      id: `${modelId}-${serialNumber}-${i}`,
+      modelId,
+      serialNumber,
+      plate: get(idxPlate) || '—',
+      vin: get(idxVin) || '—',
+      brand: get(idxBrand) || '',
+      model,
+      powertrain,
+      rawPowertrain,
+      displacementCc,
+      year,
+      mileageKm,
+      mileageRecorded,
+      grade: get(idxGrade) || 'S',
+      color: get(idxColor) || '—',
+      assemblyDate: get(idxDate) || '—',
+      catalyticStatus: get(idxCatalytic) || '正常',
+      inspectionNotes: get(idxExterior) || '无',
+      deductionAmount,
+      deductionSettled: get(idxSettled) || '0',
+      chaboshiPcUrl: get(idxPcUrl),
+      chaboshiMobileUrl: get(idxMobileUrl),
+      buybackEligible: get(idxBuyback) || '是',
+      drClassification: get(idxDr) || '无',
+      fobPriceRmb,
+      imageUrl: get(idxImage) || driveImages[serialNumber] || imgFallback,
+      fallbackImageUrl: imgFallback,
+    });
+  }
+  return records;
+}
 
 interface DriveFolderEntry {
   id: string;
@@ -337,21 +582,25 @@ function parseEmbeddedDriveEntries(html: string): DriveFolderEntry[] {
   return entries;
 }
 
-async function resolvePublicDriveFolderImages(): Promise<Record<string, string>> {
+async function resolvePublicDriveFolderAssets(): Promise<{
+  images: Record<string, string>;
+  specSheets: Record<string, DriveSpecSheetRef>;
+}> {
   try {
     const rootRes = await fetch(
       `https://drive.google.com/embeddedfolderview?id=${encodeURIComponent(DRIVE_VEHICLE_IMAGES_FOLDER_ID)}#list`,
       { headers: { 'Cache-Control': 'no-cache' }, signal: AbortSignal.timeout(8000) }
     );
-    if (!rootRes.ok) return {};
+    if (!rootRes.ok) return { images: {}, specSheets: {} };
     const rootHtml = await rootRes.text();
     const rootEntries = parseEmbeddedDriveEntries(rootHtml);
     const subfolders = rootEntries.filter(
       (entry) => entry.href.includes('/folders/') && /^[A-Za-z0-9_-]{3,}$/.test(entry.title)
     );
-    if (subfolders.length === 0) return {};
+    if (subfolders.length === 0) return { images: {}, specSheets: {} };
 
-    const resolved: Record<string, string> = {};
+    const images: Record<string, string> = {};
+    const specSheets: Record<string, DriveSpecSheetRef> = {};
     await Promise.all(
       subfolders.map(async (folder) => {
         try {
@@ -361,29 +610,138 @@ async function resolvePublicDriveFolderImages(): Promise<Record<string, string>>
           );
           if (!subRes.ok) return;
           const subHtml = await subRes.text();
-          const files = parseEmbeddedDriveEntries(subHtml)
-            .filter((f) => /\.(jpe?g|png|webp|avif|gif)$/i.test(f.title) || !f.href.includes('/folders/'))
+          const subEntries = parseEmbeddedDriveEntries(subHtml);
+
+          const imageFiles = subEntries
+            .filter(
+              (f) =>
+                /\.(jpe?g|png|webp|avif|gif)$/i.test(f.title) &&
+                !f.href.includes('/folders/') &&
+                !f.href.includes('docs.google.com/spreadsheets')
+            )
             .sort((a, b) => a.title.localeCompare(b.title));
-          const firstImg = files[0];
-          if (firstImg?.id) {
-            resolved[folder.title] = `https://lh3.googleusercontent.com/d/${firstImg.id}=w1000`;
+          if (imageFiles[0]?.id) {
+            images[folder.title] = `https://lh3.googleusercontent.com/d/${imageFiles[0].id}=w1000`;
+          }
+
+          const sheetFile =
+            subEntries.find(
+              (f) =>
+                f.href.includes('docs.google.com/spreadsheets') &&
+                /配置|spec/i.test(f.title)
+            ) || subEntries.find((f) => f.href.includes('docs.google.com/spreadsheets'));
+
+          if (sheetFile?.id) {
+            specSheets[folder.title] = {
+              sheetId: sheetFile.id,
+              title: sheetFile.title,
+              sheetUrl: `https://docs.google.com/spreadsheets/d/${sheetFile.id}/edit`,
+            };
           }
         } catch {
           // Ignore individual subfolder timeout/read error
         }
       })
     );
-    return resolved;
+    return { images, specSheets };
   } catch (err) {
-    console.error('Public Drive folder image scan failed:', err);
-    return {};
+    console.error('Public Drive folder asset scan failed:', err);
+    return { images: {}, specSheets: {} };
   }
+}
+
+function parseSpecSheetCsv(
+  modelId: string,
+  ref: DriveSpecSheetRef,
+  csvText: string
+): ParsedModelSpecSheet {
+  const rows = parseServerCsvMatrix(csvText);
+  const headerIdx = rows.findIndex(
+    (r) => r[0] === '分类' || r[0].toLowerCase() === 'category'
+  );
+
+  const metadata: Array<{ label: string; value: string }> = [];
+  let title = ref.title;
+  let verifiedAt = '';
+  let sources = '';
+
+  const metaEnd = headerIdx > 0 ? headerIdx : Math.min(rows.length, 5);
+  for (let i = 0; i < metaEnd; i++) {
+    const r = rows[i];
+    if (i === 0 && r[0]) {
+      title = r[1] ? `${r[0]} · ${r[1]}` : r[0];
+    }
+    for (let c = 0; c < r.length - 1; c += 2) {
+      const k = (r[c] || '').trim();
+      const v = (r[c + 1] || '').trim();
+      if (!k || !v) continue;
+      if (k.includes('核查时间') || k.toLowerCase().includes('verified')) {
+        verifiedAt = v;
+      } else if (k.includes('可信信息来源') || k.includes('来源') || k.toLowerCase().includes('source')) {
+        sources = v;
+      } else if (i > 0) {
+        metadata.push({ label: k, value: v });
+      }
+    }
+  }
+
+  const categories: ParsedSpecCategoryGroup[] = [];
+  const categoryIndex = new Map<string, ParsedSpecCategoryGroup>();
+
+  if (headerIdx >= 0) {
+    for (let i = headerIdx + 1; i < rows.length; i++) {
+      const r = rows[i];
+      const cat = (r[0] || '').trim();
+      const label = (r[1] || '').trim();
+      const value = (r[2] || '').trim();
+      const note = (r[3] || '').trim();
+      if (!cat || (!label && !value)) continue;
+
+      let group = categoryIndex.get(cat);
+      if (!group) {
+        group = { category: cat, items: [] };
+        categoryIndex.set(cat, group);
+        categories.push(group);
+      }
+      group.items.push({ label, value, note });
+    }
+  }
+
+  return {
+    modelId,
+    title,
+    sheetId: ref.sheetId,
+    sheetUrl: ref.sheetUrl,
+    verifiedAt,
+    sources,
+    metadata,
+    categories,
+  };
+}
+
+async function fetchOptionalCsv(url: string, label: string): Promise<string | null> {
+  if (!url) return null;
+  try {
+    const res = await fetch(url, {
+      headers: { 'Cache-Control': 'no-cache' },
+      signal: AbortSignal.timeout(8000),
+    });
+    if (res.ok) {
+      const text = await res.text();
+      if (text.trim() && !text.trimStart().startsWith('<!DOCTYPE')) return text;
+    }
+  } catch (err) {
+    console.error(`${label} refresh failed:`, err);
+  }
+  return null;
 }
 
 async function runServerInventoryRefresh(reason: 'startup' | 'daily_1800' | 'manual') {
   const csvUrl = process.env.INVENTORY_CSV_URL?.trim();
   const sheetId = process.env.INVENTORY_SHEET_ID?.trim();
   const sheetGid = process.env.INVENTORY_SHEET_GID?.trim();
+  const modelsCsvUrl = process.env.MODELS_CSV_URL?.trim() || '';
+  const availableVehiclesCsvUrl = process.env.INVENTORY_VEHICLES_CSV_URL?.trim() || '';
 
   const targetUrl =
     csvUrl ||
@@ -392,35 +750,54 @@ async function runServerInventoryRefresh(reason: 'startup' | 'daily_1800' | 'man
           sheetGid ? `&gid=${encodeURIComponent(sheetGid)}` : ''
         }`
       : '');
+  const keyFeaturesUrl = KEY_FEATURES_SHEET_ID
+    ? `https://docs.google.com/spreadsheets/d/${encodeURIComponent(KEY_FEATURES_SHEET_ID)}/export?format=csv`
+    : '';
 
-  const [csvResult, driveImagesResult] = await Promise.all([
-    (async () => {
-      if (!targetUrl) return null;
-      try {
-        const res = await fetch(targetUrl, {
-          headers: { 'Cache-Control': 'no-cache' },
-          signal: AbortSignal.timeout(8000),
-        });
-        if (res.ok) {
-          const text = await res.text();
-          if (text.trim()) return text;
-        }
-      } catch (err) {
-        console.error('External inventory CSV refresh failed:', err);
-      }
-      return null;
-    })(),
-    resolvePublicDriveFolderImages(),
-  ]);
+  const [csvResult, modelsCsvResult, keyFeaturesCsvResult, vehiclesCsvResult, driveAssetsResult] =
+    await Promise.all([
+      fetchOptionalCsv(targetUrl, 'External inventory CSV'),
+      fetchOptionalCsv(modelsCsvUrl, 'Models catalog CSV'),
+      fetchOptionalCsv(keyFeaturesUrl, 'Key Features By ID sheet'),
+      fetchOptionalCsv(availableVehiclesCsvUrl, 'Available vehicles CSV'),
+      resolvePublicDriveFolderAssets(),
+    ]);
 
   if (csvResult !== null) {
     inventorySyncState.csvText = csvResult;
   }
-  if (Object.keys(driveImagesResult).length > 0) {
-    inventorySyncState.driveImages = driveImagesResult;
+  if (modelsCsvResult !== null) {
+    inventorySyncState.modelsCsvText = modelsCsvResult;
+  }
+  if (keyFeaturesCsvResult !== null) {
+    inventorySyncState.keyFeaturesCsvText = keyFeaturesCsvResult;
+  }
+  if (Object.keys(driveAssetsResult.images).length > 0) {
+    inventorySyncState.driveImages = driveAssetsResult.images;
+  }
+  if (Object.keys(driveAssetsResult.specSheets).length > 0) {
+    driveSpecSheetMap = driveAssetsResult.specSheets;
+    inventorySyncState.specSheetIds = Object.keys(driveSpecSheetMap).sort();
+    for (const key of Object.keys(parsedSpecSheetCache)) {
+      delete parsedSpecSheetCache[key];
+    }
   }
 
-  inventorySyncState.hasExternalSource = Boolean(targetUrl);
+  if (vehiclesCsvResult !== null) {
+    const parsed = parseAvailableVehiclesCsv(vehiclesCsvResult, inventorySyncState.driveImages);
+    allAvailableVehicles = parsed;
+    const grouped: Record<string, AvailableVehicleRecord[]> = {};
+    for (const v of parsed) {
+      if (!grouped[v.modelId]) grouped[v.modelId] = [];
+      grouped[v.modelId].push(v);
+    }
+    availableVehiclesByModelId = grouped;
+    inventorySyncState.availableVehiclesCount = parsed.length;
+  }
+
+  inventorySyncState.hasExternalSource = Boolean(
+    targetUrl || modelsCsvUrl || availableVehiclesCsvUrl || keyFeaturesUrl
+  );
   inventorySyncState.lastRefreshedAt = new Date().toISOString();
   inventorySyncState.nextScheduledRefreshAt = getNext1800UtcDate().toISOString();
   inventorySyncState.lastReason = reason;
@@ -468,14 +845,87 @@ async function startServer() {
 
   app.get('/api/drive-images', async (req, res) => {
     if (req.query.refresh === '1' || Object.keys(inventorySyncState.driveImages).length === 0) {
-      const fresh = await resolvePublicDriveFolderImages();
-      if (Object.keys(fresh).length > 0) {
-        inventorySyncState.driveImages = fresh;
+      const fresh = await resolvePublicDriveFolderAssets();
+      if (Object.keys(fresh.images).length > 0) {
+        inventorySyncState.driveImages = fresh.images;
+      }
+      if (Object.keys(fresh.specSheets).length > 0) {
+        driveSpecSheetMap = fresh.specSheets;
+        inventorySyncState.specSheetIds = Object.keys(driveSpecSheetMap).sort();
       }
     }
     res.setHeader('Cache-Control', 'no-store');
     res.json({
       images: inventorySyncState.driveImages,
+      specSheetIds: inventorySyncState.specSheetIds,
+      lastRefreshedAt: inventorySyncState.lastRefreshedAt,
+    });
+  });
+
+  // Read & parse structured vehicle specification sheet from the Model ID's Drive subfolder
+  app.get('/api/models/:modelId/specs', async (req, res) => {
+    res.setHeader('Cache-Control', 'no-store');
+    const modelId = req.params.modelId.trim();
+    if (!modelId || !/^[A-Za-z0-9_-]{3,40}$/.test(modelId)) {
+      res.status(400).json({ ok: false, error: 'Invalid model ID.' });
+      return;
+    }
+
+    const forceRefresh = req.query.refresh === '1';
+    const cached = parsedSpecSheetCache[modelId];
+    if (!forceRefresh && cached && Date.now() - cached.fetchedAt < SPEC_CACHE_TTL_MS) {
+      res.json({ ok: true, specs: cached.data });
+      return;
+    }
+
+    let ref = driveSpecSheetMap[modelId];
+    if (!ref || forceRefresh) {
+      const fresh = await resolvePublicDriveFolderAssets();
+      if (Object.keys(fresh.images).length > 0) {
+        inventorySyncState.driveImages = fresh.images;
+      }
+      if (Object.keys(fresh.specSheets).length > 0) {
+        driveSpecSheetMap = fresh.specSheets;
+        inventorySyncState.specSheetIds = Object.keys(driveSpecSheetMap).sort();
+      }
+      ref = driveSpecSheetMap[modelId];
+    }
+
+    if (!ref) {
+      res.status(404).json({ ok: false, error: 'Spec sheet not found for this model ID.' });
+      return;
+    }
+
+    const exportUrl = `https://docs.google.com/spreadsheets/d/${encodeURIComponent(ref.sheetId)}/export?format=csv`;
+    const csvText = await fetchOptionalCsv(exportUrl, `Spec sheet ${modelId}`);
+    if (!csvText) {
+      res.status(502).json({ ok: false, error: 'Unable to fetch spec sheet from Google Drive.' });
+      return;
+    }
+
+    const parsed = parseSpecSheetCsv(modelId, ref, csvText);
+    parsedSpecSheetCache[modelId] = { fetchedAt: Date.now(), data: parsed };
+    res.json({ ok: true, specs: parsed });
+  });
+
+  // Reserved interface: concrete sellable vehicle listings indexed by Model ID
+  app.get('/api/vehicles', (req, res) => {
+    res.setHeader('Cache-Control', 'no-store');
+    const modelId = typeof req.query.modelId === 'string' ? req.query.modelId.trim() : '';
+    const vehicles = modelId ? (availableVehiclesByModelId[modelId] ?? []) : allAvailableVehicles;
+    res.json({
+      modelId: modelId || null,
+      vehicles,
+      lastRefreshedAt: inventorySyncState.lastRefreshedAt,
+    });
+  });
+
+  app.get('/api/models/:modelId/vehicles', (req, res) => {
+    res.setHeader('Cache-Control', 'no-store');
+    const modelId = req.params.modelId.trim();
+    res.json({
+      modelId,
+      vehicles: availableVehiclesByModelId[modelId] ?? [],
       lastRefreshedAt: inventorySyncState.lastRefreshedAt,
     });
   });

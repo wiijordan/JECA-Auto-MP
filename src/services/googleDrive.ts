@@ -1,6 +1,6 @@
 import { RawPowertrainType, UsedVehicle } from '../types';
 
-export const DRIVE_VEHICLE_IMAGES_FOLDER_ID = '1VlllJkazIP5idFTVTZsHqHYjoLUjDNy9';
+export const DRIVE_VEHICLE_IMAGES_FOLDER_ID = '18JvRZYeKeyPEsyMr7MUqNhdst9aS4FoF';
 
 const SUV_IMAGE_CITY = '/src/assets/images/used_car_suv_metallic_1796287062645.jpg';
 const SUV_IMAGE_ADVENTURE = '/src/assets/images/used_car_adventure_silver_1796287061931.jpg';
@@ -68,6 +68,9 @@ function normalizeBrand(rawBrand: string, rawModel: string): string {
   if (b === '奇瑞' && m.includes('捷途')) return 'Jetour (奇瑞捷途)';
   if (b === '奇瑞') return 'Chery (奇瑞)';
   if (b === '丰田' || b.toLowerCase() === 'toyota') return 'Toyota (丰田)';
+  if (b === '日产' || b.toLowerCase() === 'nissan') return 'Nissan (日产)';
+  if (b === '起亚' || b.toLowerCase() === 'kia') return 'Kia (起亚)';
+  if (b === '现代' || b.toLowerCase() === 'hyundai') return 'Hyundai (现代)';
   if (b === '宝马' || b.toUpperCase() === 'BMW') return 'BMW (宝马)';
   if (b.toUpperCase() === 'BYD' || b === '比亚迪') return 'BYD (比亚迪)';
   if (b === '吉利' || b.toLowerCase() === 'geely') return 'Geely (吉利)';
@@ -84,10 +87,13 @@ function normalizeBrand(rawBrand: string, rawModel: string): string {
   return 'JECA Select';
 }
 
-function normalizeRawPowertrain(raw?: string, model?: string): RawPowertrainType {
+export function normalizeRawPowertrain(raw?: string, model?: string): RawPowertrainType {
   const v = (raw || '').trim().toLowerCase();
   const m = (model || '').trim().toLowerCase();
 
+  if (v === 'reev' || v.includes('增程') || v.includes('e-power') || m.includes('e-power')) {
+    return 'REEV';
+  }
   if (v === 'phev' || v.includes('插电') || v.includes('dm-i') || m.includes('dm-i')) {
     return 'PHEV';
   }
@@ -99,9 +105,10 @@ function normalizeRawPowertrain(raw?: string, model?: string): RawPowertrainType
     v.includes('纯电') ||
     v.includes('elétr') ||
     v.includes('electr') ||
-    (v.includes('ev') && !v.includes('hev') && !v.includes('phev')) ||
+    (v.includes('ev') && !v.includes('hev') && !v.includes('phev') && !v.includes('reev')) ||
     m.includes('元pro') ||
     m.includes('元plus') ||
+    m.includes('ix1') ||
     m.includes('海豚')
   ) {
     return 'BEV';
@@ -109,18 +116,20 @@ function normalizeRawPowertrain(raw?: string, model?: string): RawPowertrainType
   return 'ICE';
 }
 
-function normalizePowertrain(
+export function normalizePowertrain(
   raw?: string,
   rawPowertrain?: RawPowertrainType
 ): 'Gasolina' | 'Híbrido' | 'Elétrico' {
   if (rawPowertrain === 'BEV') return 'Elétrico';
-  if (rawPowertrain === 'PHEV' || rawPowertrain === 'HEV') return 'Híbrido';
+  if (rawPowertrain === 'PHEV' || rawPowertrain === 'HEV' || rawPowertrain === 'REEV') {
+    return 'Híbrido';
+  }
   if (!raw) return 'Gasolina';
   const v = raw.trim().toLowerCase();
   if (
     v === 'bev' ||
     v.includes('电') ||
-    (v.includes('ev') && !v.includes('hev') && !v.includes('phev')) ||
+    (v.includes('ev') && !v.includes('hev') && !v.includes('phev') && !v.includes('reev')) ||
     v.includes('elétr') ||
     v.includes('electr')
   ) {
@@ -129,10 +138,12 @@ function normalizePowertrain(
   if (
     v === 'phev' ||
     v === 'hev' ||
+    v === 'reev' ||
     v.includes('混') ||
     v.includes('hyb') ||
     v.includes('híb') ||
-    v.includes('dm-i')
+    v.includes('dm-i') ||
+    v.includes('e-power')
   ) {
     return 'Híbrido';
   }
@@ -355,19 +366,19 @@ export function clearVehicleMediaCaches(): void {
 }
 
 /**
- * Matches vehicle serial numbers against subfolders inside public Google Drive folder `1VlllJkazIP5idFTVTZsHqHYjoLUjDNy9`
- * via the server proxy (/api/drive-images) without requiring visitor login.
+ * Matches model IDs or vehicle serial numbers against subfolders inside public Google Drive folder
+ * `18JvRZYeKeyPEsyMr7MUqNhdst9aS4FoF` via the server proxy (/api/drive-images) without requiring visitor login.
  */
-export async function resolveDriveFolderImagesBySerial(
-  vehicles: UsedVehicle[],
+export async function resolveDriveFolderImagesByKeys(
+  keys: string[],
   forceRefresh = false
 ): Promise<Record<string, string>> {
   if (forceRefresh) {
     clearVehicleMediaCaches();
   }
 
-  const serialSet = new Set(vehicles.map((v) => v.serialNumber.trim()).filter(Boolean));
-  if (serialSet.size === 0) return {};
+  const keySet = new Set(keys.map((k) => k.trim()).filter(Boolean));
+  if (keySet.size === 0) return {};
 
   try {
     const endpoint = forceRefresh ? '/api/drive-images?refresh=1' : '/api/drive-images';
@@ -376,15 +387,25 @@ export async function resolveDriveFolderImagesBySerial(
     const data = (await res.json()) as { images?: Record<string, string> };
     const folderImages = data.images ?? {};
     const matched: Record<string, string> = {};
-    for (const serial of serialSet) {
-      if (folderImages[serial]) {
-        matched[serial] = folderImages[serial];
+    for (const key of keySet) {
+      if (folderImages[key]) {
+        matched[key] = folderImages[key];
       }
     }
     return matched;
   } catch {
     return {};
   }
+}
+
+export async function resolveDriveFolderImagesBySerial(
+  vehicles: UsedVehicle[],
+  forceRefresh = false
+): Promise<Record<string, string>> {
+  return resolveDriveFolderImagesByKeys(
+    vehicles.map((v) => v.serialNumber),
+    forceRefresh
+  );
 }
 
 export function mapMatrixToVehicles(matrix: string[][]): UsedVehicle[] {
@@ -394,6 +415,7 @@ export function mapMatrixToVehicles(matrix: string[][]): UsedVehicle[] {
   const findCol = (keywords: string[]) =>
     headers.findIndex((h) => keywords.some((kw) => h.toLowerCase().includes(kw.toLowerCase())));
 
+  const idxModelId = findCol(['车型id', 'modelid', 'model id', 'model_id']);
   const idxSerial = findCol(['序列号', 'serial', 'série', 'serie', '编号']);
   const idxPlate = findCol(['车牌', 'plate', 'placa', 'matrícula']);
   const idxVin = findCol(['车架号', 'vin', 'chassi']);
@@ -452,8 +474,10 @@ export function mapMatrixToVehicles(matrix: string[][]): UsedVehicle[] {
       get(idxImage)
     );
 
+    const explicitModelId = get(idxModelId) || undefined;
     vehicles.push({
       id: `${serialNumber}-${i}`,
+      modelId: explicitModelId,
       serialNumber,
       plate,
       vin,
