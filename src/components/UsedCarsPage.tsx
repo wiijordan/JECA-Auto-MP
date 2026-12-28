@@ -370,7 +370,7 @@ export function UsedCarsPage({ language, copy, onOpenInquiry }: UsedCarsPageProp
 
   return (
     <main
-      className={`max-w-[1440px] mx-auto px-4 sm:px-8 py-10 lg:py-14 space-y-12 ${
+      className={`max-w-[1440px] mx-auto px-4 sm:px-8 py-10 lg:py-14 space-y-8 ${
         selectedVehiclesList.length > 0 ? 'pb-28' : ''
       }`}
     >
@@ -407,15 +407,8 @@ export function UsedCarsPage({ language, copy, onOpenInquiry }: UsedCarsPageProp
         </div>
       </section>
 
-      {/* Page Intro + Brand Logo Bar + Filters */}
+      {/* Brand Logo Bar + Filters */}
       <section className="space-y-8">
-        <div className="max-w-3xl space-y-3">
-          <p className="text-xs font-mono tracking-widest text-zinc-400">{modelCopy.eyebrow}</p>
-          <h1 className="font-display text-3xl sm:text-5xl font-semibold tracking-tight text-zinc-100 [text-wrap:balance]">
-            {modelCopy.title}
-          </h1>
-          <p className="text-sm sm:text-base text-zinc-400 leading-relaxed">{modelCopy.subtitle}</p>
-        </div>
 
         {/* Top Official Brand Logo Selector Bar */}
         <div className="space-y-3">
