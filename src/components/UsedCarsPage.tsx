@@ -69,7 +69,12 @@ export function UsedCarsPage({ language, copy, onOpenInquiry }: UsedCarsPageProp
   // Seeded synchronously from bundled /public/drive-cache/ for instant, offline-safe production display;
   // server /api/inventory overlays newer URLs only when Google Drive content actually changes.
   const [driveImageOverrides, setDriveImageOverrides] = useState<Record<string, string>>(() =>
-    Object.fromEntries(Object.entries(BUNDLED_DRIVE_IMAGES).map(([id, entry]) => [id, entry.staticUrl]))
+    Object.fromEntries(
+      Object.entries(BUNDLED_DRIVE_IMAGES).map(([id, entry]) => [
+        id,
+        `${entry.staticUrl}?v=${entry.hash.slice(0, 8)}`,
+      ])
+    )
   );
   const [driveDirectImageOverrides, setDriveDirectImageOverrides] = useState<Record<string, string>>(() =>
     Object.fromEntries(
@@ -686,7 +691,9 @@ export function UsedCarsPage({ language, copy, onOpenInquiry }: UsedCarsPageProp
                             ev,
                             driveDirectImageOverrides[model.id],
                             model.fallbackImageUrl,
-                            BUNDLED_DRIVE_IMAGES[model.id]?.staticUrl
+                            BUNDLED_DRIVE_IMAGES[model.id]
+                              ? `${BUNDLED_DRIVE_IMAGES[model.id].staticUrl}?v=${BUNDLED_DRIVE_IMAGES[model.id].hash.slice(0, 8)}`
+                              : undefined
                           )
                         }
                         className="w-full h-full object-cover transition-transform duration-500 ease-out group-hover:scale-[1.03]"

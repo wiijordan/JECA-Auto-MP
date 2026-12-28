@@ -648,11 +648,14 @@ function loadBundledDriveSeed() {
         const fileName = path.basename(meta.staticUrl || `${modelId}.${meta.ext || 'jpg'}`);
         const filePath = path.join(imagesDir, fileName);
         if (!fs.existsSync(filePath)) continue;
+        const versionedStaticUrl = meta.hash
+          ? `${meta.staticUrl}?v=${meta.hash.slice(0, 8)}`
+          : meta.staticUrl;
         bundledImageByFileId.set(meta.fileId, {
           filePath,
           contentType: meta.contentType || 'image/jpeg',
           hash: meta.hash || '',
-          staticUrl: meta.staticUrl,
+          staticUrl: versionedStaticUrl,
           modelId,
         });
         bundledImageByModelId.set(modelId, {
@@ -660,9 +663,9 @@ function loadBundledDriveSeed() {
           filePath,
           contentType: meta.contentType || 'image/jpeg',
           hash: meta.hash || '',
-          staticUrl: meta.staticUrl,
+          staticUrl: versionedStaticUrl,
         });
-        inventorySyncState.driveImages[modelId] = meta.staticUrl;
+        inventorySyncState.driveImages[modelId] = versionedStaticUrl;
         inventorySyncState.driveImageDirectUrls[modelId] = meta.directFallbackUrl;
         inventorySyncState.driveImageFileIds[modelId] = meta.fileId;
         inventorySyncState.driveImageHashes[modelId] = meta.hash;

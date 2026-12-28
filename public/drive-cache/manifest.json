@@ -1,14 +1,14 @@
 {
-  "version": 1,
-  "savedAt": 1798456355067,
-  "lastRefreshedAt": "2026-12-28T11:12:35.067Z",
+  "version": 2,
+  "savedAt": 1798458377955,
+  "lastRefreshedAt": "2026-12-28T11:46:17.955Z",
   "rootFolderId": "18JvRZYeKeyPEsyMr7MUqNhdst9aS4FoF",
   "keyFeaturesSheetId": "1GTFzN7M4OMPAYlJG0lKuDZyWkfNpyP2k8Knn84IPYYQ",
   "keyFeaturesHash": "464f012112ff424c06c864ab23afb43490135c62",
   "images": {
     "2027BYD01": {
       "modelId": "2027BYD01",
-      "fileId": "1PllISlwuwKZQsmur5vAdwnj1wG8grEG_",
+      "fileId": "1jDixRgijTYUPF0w8ZduUSmkO17TFRM5K",
       "fileName": "2027BYD01_front_showcase.png",
       "ext": "jpg",
       "contentType": "image/jpeg",
@@ -20,7 +20,7 @@
     },
     "2027BMW02": {
       "modelId": "2027BMW02",
-      "fileId": "1VU5C_aPFaeFArrJNzQoWIIt0kyG3nq50",
+      "fileId": "1KtObEhsQ45lZqqfIvspu_zU6MdpdN8-f",
       "fileName": "2027BMW02_front_showcase.jpg",
       "ext": "jpg",
       "contentType": "image/jpeg",
@@ -32,7 +32,7 @@
     },
     "2027BMW04": {
       "modelId": "2027BMW04",
-      "fileId": "1XeoI8frZLNDHy4xxOC81oDf3TCEgmQyE",
+      "fileId": "1MBngj07VmSwRdCdzVA0-BZ98E4zP2pEW",
       "fileName": "2027BMW04_front_showcase.png",
       "ext": "jpg",
       "contentType": "image/jpeg",
@@ -44,7 +44,7 @@
     },
     "2027BMW01": {
       "modelId": "2027BMW01",
-      "fileId": "1MxMAv-01E5f-MO9DFY88bEAP3r7whZf4",
+      "fileId": "1iuBbmfWu1RzP_F5tqZRmBZHiaaHCFh84",
       "fileName": "2027BMW01_front_showcase.png",
       "ext": "jpg",
       "contentType": "image/jpeg",
@@ -56,19 +56,19 @@
     },
     "2027BMW03": {
       "modelId": "2027BMW03",
-      "fileId": "19Pq3iog2cwqBUcPzhmwmXtja4Y1WtHnb",
+      "fileId": "1o3ZcY-h43_cjy8Eq1g-oXcPyhrjvUAEL",
       "fileName": "2027BMW03_front_showcase.jpg",
       "ext": "jpg",
       "contentType": "image/jpeg",
-      "hash": "905d95d6c974ee23cf968ef1353007112b9d5543",
-      "size": 203303,
+      "hash": "25b8a3408fe23c5b5c9ad555f035d6ae5f263a39",
+      "size": 203298,
       "staticUrl": "/drive-cache/images/2027BMW03.jpg",
-      "directFallbackUrl": "https://drive.google.com/thumbnail?id=19Pq3iog2cwqBUcPzhmwmXtja4Y1WtHnb&sz=w1000",
-      "updatedAt": "2026-12-28T11:12:37.448Z"
+      "directFallbackUrl": "https://drive.google.com/thumbnail?id=1o3ZcY-h43_cjy8Eq1g-oXcPyhrjvUAEL&sz=w1000",
+      "updatedAt": "2026-12-28T11:46:19.953Z"
     },
     "2027BYD02": {
       "modelId": "2027BYD02",
-      "fileId": "190z4n9ofnP6qOLHlM1Vo8IHi32obT48p",
+      "fileId": "1tvx_CEpKuucMleqFi8a7nDlnoIkdNhNZ",
       "fileName": "2027BYD02_front_showcase.jpg",
       "ext": "jpg",
       "contentType": "image/jpeg",
@@ -80,7 +80,7 @@
     },
     "2027CHERY02": {
       "modelId": "2027CHERY02",
-      "fileId": "1nVieEf6I7fxXhzR1Jt6i_EgCABPcyZx8",
+      "fileId": "1UyyrquQjkaNNB8Wj3g7lZZbe0X9yl2Dv",
       "fileName": "2027CHERY02_front_showcase.jpg",
       "ext": "jpg",
       "contentType": "image/jpeg",
@@ -92,7 +92,7 @@
     },
     "2027BYD03": {
       "modelId": "2027BYD03",
-      "fileId": "1CNDSoMbU1F6PlsumN9xKxmukFwUSLLj0",
+      "fileId": "1EwgjbKQxacupyJwigbLl6XVARz_y7JVu",
       "fileName": "2027BYD03_front_showcase.png",
       "ext": "jpg",
       "contentType": "image/jpeg",
@@ -104,7 +104,7 @@
     },
     "2027CHERY01": {
       "modelId": "2027CHERY01",
-      "fileId": "1DpgtAS_xn3TKRZShw8sitCCTBDtTkWQW",
+      "fileId": "1gwVHNw8fUNQ_wdqiOG99WHdiKR2KTVC_",
       "fileName": "2027CHERY01_front_showcase.jpg",
       "ext": "jpg",
       "contentType": "image/jpeg",
@@ -116,7 +116,7 @@
     },
     "2027CHERY04": {
       "modelId": "2027CHERY04",
-      "fileId": "10wHhTnQeYjl1ZiRZxIT7AkMoKOB08mlr",
+      "fileId": "1sHzA-8KHOQxzdSEpiWNer-9aFoc_GmqW",
       "fileName": "2027CHERY04_front_showcase.jpg",
       "ext": "jpg",
       "contentType": "image/jpeg",
@@ -128,7 +128,7 @@
     },
     "2027CHERY03": {
       "modelId": "2027CHERY03",
-      "fileId": "1qAyGNv5hc7Jvc06xAmDDSwZlHXJFn0JP",
+      "fileId": "1mhGkXR68om30AaObq0tu0R-Md35wqykv",
       "fileName": "2027CHERY03_front_showcase.jpg",
       "ext": "jpg",
       "contentType": "image/jpeg",
@@ -140,7 +140,7 @@
     },
     "2027CHERY05": {
       "modelId": "2027CHERY05",
-      "fileId": "1UHY8OCKwu21OU-sU7SPREWYtsz54-8VG",
+      "fileId": "1fBq--1EVaBBB6QAdWss5cWZI7IRSsHQX",
       "fileName": "2027CHERY05_front_showcase.jpg",
       "ext": "jpg",
       "contentType": "image/jpeg",
@@ -152,7 +152,7 @@
     },
     "2027HYUNDA01": {
       "modelId": "2027HYUNDA01",
-      "fileId": "1nFLUIYITO1UXov0CV6VX6ckqBCdhVmtJ",
+      "fileId": "18x-u1jHC--lojDYkj3kXr6-s8Mtns8d6",
       "fileName": "2027HYUNDA01_front_showcase.jpg",
       "ext": "jpg",
       "contentType": "image/jpeg",
@@ -164,7 +164,7 @@
     },
     "2027HYUNDA02": {
       "modelId": "2027HYUNDA02",
-      "fileId": "17tPOSjd21-0EbSaxPa6RqQ7XI3ei1orN",
+      "fileId": "10p3S3EeQd_1bfAajhvcDofs7ajWBDYsS",
       "fileName": "2027HYUNDA02_front_showcase.jpg",
       "ext": "jpg",
       "contentType": "image/jpeg",
@@ -176,7 +176,7 @@
     },
     "2027HYUNDA03": {
       "modelId": "2027HYUNDA03",
-      "fileId": "1vHTptD7JVT9h1jOdXNUDqFaXqB-30OfE",
+      "fileId": "170af3ilPSdYkWmAdqKvwzzNipFxjo6Zx",
       "fileName": "2027HYUNDA03_front_showcase.jpg",
       "ext": "jpg",
       "contentType": "image/jpeg",
@@ -188,7 +188,7 @@
     },
     "2027HYUNDA04": {
       "modelId": "2027HYUNDA04",
-      "fileId": "1TtFLFx7F66-Dcz7ZF0uKHTB-OFSW4qM0",
+      "fileId": "1TaPjMG1D6WYOMrjrEdWlsv8pBlfXOrmG",
       "fileName": "2027HYUNDA04_front_showcase.jpg",
       "ext": "jpg",
       "contentType": "image/jpeg",
@@ -200,7 +200,7 @@
     },
     "2027KIA01": {
       "modelId": "2027KIA01",
-      "fileId": "1CVcuBn8Di6jZxfFPu3RVG6bOpXxU413p",
+      "fileId": "1dY8KZJeKm98rgHO0gznU1bby9z6QHr3W",
       "fileName": "2027KIA01_front_showcase.jpg",
       "ext": "jpg",
       "contentType": "image/jpeg",
@@ -212,7 +212,7 @@
     },
     "2027NISSAN01": {
       "modelId": "2027NISSAN01",
-      "fileId": "1-felxZFCBnT3NjHRC8SO9_FP2bekdvPO",
+      "fileId": "1-sgqfE8jMVO1vvIZHE6T17uI-wF_RxyW",
       "fileName": "2027NISSAN01_front_showcase.png",
       "ext": "jpg",
       "contentType": "image/jpeg",
@@ -224,7 +224,7 @@
     },
     "2027NISSAN02": {
       "modelId": "2027NISSAN02",
-      "fileId": "1amAhyGqpOf0vLOmZ6so4WXy6LSCxPtLA",
+      "fileId": "1ajNgOJdE3wVYbQ9dR4Q373jmY4uFZyJy",
       "fileName": "2027NISSAN02_front_showcase.jpg",
       "ext": "jpg",
       "contentType": "image/jpeg",
@@ -236,7 +236,7 @@
     },
     "2027NISSAN04": {
       "modelId": "2027NISSAN04",
-      "fileId": "1FNEgmReKXL0M-ADeLPsBT6HpSZbWQ9hU",
+      "fileId": "107TSxpPSfj4gcV71hI0hQpPvV7ZmAtbU",
       "fileName": "2027NISSAN04_front_showcase.jpg",
       "ext": "jpg",
       "contentType": "image/jpeg",
@@ -248,7 +248,7 @@
     },
     "2027TOYOTA02": {
       "modelId": "2027TOYOTA02",
-      "fileId": "1INEXx9uTFQvzmYGJKQvXpYLTnZTrmZU_",
+      "fileId": "1BbqzyqvekaKDQnYPbie-Bjdtet2FpdLn",
       "fileName": "2027TOYOTA02_front_showcase.jpg",
       "ext": "jpg",
       "contentType": "image/jpeg",
@@ -260,7 +260,7 @@
     },
     "2027TOYOTA01": {
       "modelId": "2027TOYOTA01",
-      "fileId": "1-APJHb9xTz-QS4y0QA_UnVFSBWlvr_-t",
+      "fileId": "1D-PDmV8SVKZiNcrm6sygjUZ-oz-yFbJF",
       "fileName": "2027TOYOTA01_front_showcase.jpg",
       "ext": "jpg",
       "contentType": "image/jpeg",
@@ -272,7 +272,7 @@
     },
     "2027NISSAN03": {
       "modelId": "2027NISSAN03",
-      "fileId": "1096x6srvrCg3kFQvlgXj1RPz26BRKxSF",
+      "fileId": "1BcNWOxGuO_9gHTCs9yf38ij6xt97mSOo",
       "fileName": "2027NISSAN03_front_showcase.jpg",
       "ext": "jpg",
       "contentType": "image/jpeg",
@@ -284,7 +284,7 @@
     },
     "2027TOYOTA03": {
       "modelId": "2027TOYOTA03",
-      "fileId": "1oRRPqVR2CbGubP6UffVz753_knQCtT5k",
+      "fileId": "1uqdUhlnouYK4NyAh9wOlwpnea4YY8UrB",
       "fileName": "2027TOYOTA03_front_showcase.png",
       "ext": "jpg",
       "contentType": "image/jpeg",
@@ -296,7 +296,7 @@
     },
     "2027TOYOTA05": {
       "modelId": "2027TOYOTA05",
-      "fileId": "1R3lX7TEckvNt_uOtRKNVfoXA90dYJk62",
+      "fileId": "18MRQCiNRSOJu1-cENPJQ_fw4iDkl2k4g",
       "fileName": "2027TOYOTA05_front_showcase.jpg",
       "ext": "jpg",
       "contentType": "image/jpeg",
@@ -308,19 +308,19 @@
     },
     "2027TOYOTA04": {
       "modelId": "2027TOYOTA04",
-      "fileId": "1YFtncBUXO-0xBC9lH6q6Pt6ZXW8mwG1P",
+      "fileId": "1eQD3YY1ApEQir5IgNyi8myWpMGXeZ5hu",
       "fileName": "2027TOYOTA04_front_showcase.jpg",
       "ext": "jpg",
       "contentType": "image/jpeg",
-      "hash": "ef1d64b35b8a70b6b4994ce0996b3a987f147a85",
+      "hash": "06a3c7008ce441f0e53c3d02f3155ed32243c0fe",
       "size": 152720,
       "staticUrl": "/drive-cache/images/2027TOYOTA04.jpg",
-      "directFallbackUrl": "https://drive.google.com/thumbnail?id=1YFtncBUXO-0xBC9lH6q6Pt6ZXW8mwG1P&sz=w1000",
-      "updatedAt": "2026-12-28T11:12:41.513Z"
+      "directFallbackUrl": "https://drive.google.com/thumbnail?id=1eQD3YY1ApEQir5IgNyi8myWpMGXeZ5hu&sz=w1000",
+      "updatedAt": "2026-12-28T11:46:25.764Z"
     },
     "2027TOYOTA06": {
       "modelId": "2027TOYOTA06",
-      "fileId": "1dSIDPxJ1-5yBx7fJTv8RZFarP4LIXpL5",
+      "fileId": "1HYYc7SfBbeNTbjIm6Edb_x7F9j5ZDO54",
       "fileName": "2027TOYOTA06_front_showcase.jpg",
       "ext": "jpg",
       "contentType": "image/jpeg",
@@ -332,7 +332,7 @@
     },
     "2027TOYOTA07": {
       "modelId": "2027TOYOTA07",
-      "fileId": "1N-oRfgCTOb81USG3ENae4KEMLbQiefmF",
+      "fileId": "1p3r323vMCVxMvsm2rWCwHPF7FiFP-ogv",
       "fileName": "2027TOYOTA07_front_showcase.jpg",
       "ext": "jpg",
       "contentType": "image/jpeg",
@@ -344,7 +344,7 @@
     },
     "2027TOYOTA08": {
       "modelId": "2027TOYOTA08",
-      "fileId": "1OxgHMbnpfqc-e_NXAwWA26t-VZZQ1TZY",
+      "fileId": "1WIYlseXX9MmNoAZT3yKmmdnVt_5Sh5ap",
       "fileName": "2027TOYOTA08_front_showcase.jpg",
       "ext": "jpg",
       "contentType": "image/jpeg",

@@ -162,7 +162,9 @@ export function ModelDetailModal({
                 ev,
                 directDriveFallbackUrl,
                 model.fallbackImageUrl,
-                BUNDLED_DRIVE_IMAGES[model.id]?.staticUrl
+                BUNDLED_DRIVE_IMAGES[model.id]
+                  ? `${BUNDLED_DRIVE_IMAGES[model.id].staticUrl}?v=${BUNDLED_DRIVE_IMAGES[model.id].hash.slice(0, 8)}`
+                  : undefined
               )
             }
             className="w-full h-full object-cover"
