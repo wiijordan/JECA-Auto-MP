@@ -24,10 +24,12 @@ import { translateColor } from '../i18n/vehicleTranslator';
 import { formatDisplacementLabel } from '../services/customsEstimator';
 import { convertRmbToUsdCeil100 } from '../services/exchangeRate';
 import { Language, UsedVehicle, VehicleModel } from '../types';
+import { handleVehicleImageError } from '../utils/imageFallback';
 
 interface ModelDetailModalProps {
   model: VehicleModel | null;
   imageUrl: string;
+  directDriveFallbackUrl?: string;
   language: Language;
   cnyToUsd: number;
   copy: TranslationContent['usedCars']['models'];
@@ -42,6 +44,7 @@ interface ModelDetailModalProps {
 export function ModelDetailModal({
   model,
   imageUrl,
+  directDriveFallbackUrl,
   language,
   cnyToUsd,
   copy,
@@ -153,12 +156,9 @@ export function ModelDetailModal({
             src={imageUrl}
             alt={`${brandLabel} ${modelTitle}`}
             referrerPolicy="no-referrer"
-            onError={(ev) => {
-              const target = ev.currentTarget;
-              if (target.dataset.fallbackApplied === '1') return;
-              target.dataset.fallbackApplied = '1';
-              target.src = model.fallbackImageUrl;
-            }}
+            onError={(ev) =>
+              handleVehicleImageError(ev, directDriveFallbackUrl, model.fallbackImageUrl)
+            }
             className="w-full h-full object-cover"
           />
           <div className="absolute inset-0 bg-gradient-to-t from-[#121215] via-black/45 to-black/15" />

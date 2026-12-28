@@ -365,37 +365,65 @@ export function clearVehicleMediaCaches(): void {
   publicWikiImageCache.clear();
 }
 
+export interface ResolvedDriveImagesResult {
+  images: Record<string, string>;
+  directUrls: Record<string, string>;
+}
+
 /**
  * Matches model IDs or vehicle serial numbers against subfolders inside public Google Drive folder
  * `18JvRZYeKeyPEsyMr7MUqNhdst9aS4FoF` via the server proxy (/api/drive-images) without requiring visitor login.
  */
-export async function resolveDriveFolderImagesByKeys(
+export async function resolveDriveFolderAssetsByKeys(
   keys: string[],
   forceRefresh = false
-): Promise<Record<string, string>> {
+): Promise<ResolvedDriveImagesResult> {
   if (forceRefresh) {
     clearVehicleMediaCaches();
   }
 
   const keySet = new Set(keys.map((k) => k.trim()).filter(Boolean));
-  if (keySet.size === 0) return {};
+  if (keySet.size === 0) return { images: {}, directUrls: {} };
 
-  try {
-    const endpoint = forceRefresh ? '/api/drive-images?refresh=1' : '/api/drive-images';
-    const res = await fetch(endpoint, { cache: 'no-store' });
-    if (!res.ok) return {};
-    const data = (await res.json()) as { images?: Record<string, string> };
-    const folderImages = data.images ?? {};
-    const matched: Record<string, string> = {};
-    for (const key of keySet) {
-      if (folderImages[key]) {
-        matched[key] = folderImages[key];
+  const endpoint = forceRefresh ? '/api/drive-images?refresh=1' : '/api/drive-images';
+
+  for (let attempt = 0; attempt < 2; attempt++) {
+    const controller = new AbortController();
+    const timer = window.setTimeout(() => controller.abort(), 12000);
+    try {
+      const res = await fetch(endpoint, { cache: 'no-store', signal: controller.signal });
+      if (!res.ok) throw new Error(`HTTP ${res.status}`);
+      const data = (await res.json()) as {
+        images?: Record<string, string>;
+        directUrls?: Record<string, string>;
+      };
+      const folderImages = data.images ?? {};
+      const folderDirect = data.directUrls ?? {};
+      const images: Record<string, string> = {};
+      const directUrls: Record<string, string> = {};
+      for (const key of keySet) {
+        if (folderImages[key]) images[key] = folderImages[key];
+        if (folderDirect[key]) directUrls[key] = folderDirect[key];
       }
+      return { images, directUrls };
+    } catch {
+      if (attempt === 0) {
+        await new Promise((r) => window.setTimeout(r, 400));
+      }
+    } finally {
+      window.clearTimeout(timer);
     }
-    return matched;
-  } catch {
-    return {};
   }
+
+  return { images: {}, directUrls: {} };
+}
+
+export async function resolveDriveFolderImagesByKeys(
+  keys: string[],
+  forceRefresh = false
+): Promise<Record<string, string>> {
+  const result = await resolveDriveFolderAssetsByKeys(keys, forceRefresh);
+  return result.images;
 }
 
 export async function resolveDriveFolderImagesBySerial(

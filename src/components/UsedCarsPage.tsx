@@ -34,7 +34,7 @@ import {
   ExchangeRateState,
   fetchLiveCnyToUsdRate,
 } from '../services/exchangeRate';
-import { resolveDriveFolderImagesByKeys } from '../services/googleDrive';
+import { resolveDriveFolderAssetsByKeys } from '../services/googleDrive';
 import {
   InquiryContext,
   Language,
@@ -43,6 +43,7 @@ import {
   UsedVehicle,
   VehicleModel,
 } from '../types';
+import { handleVehicleImageError } from '../utils/imageFallback';
 import { ModelDetailModal } from './ModelDetailModal';
 import { PreOrderModal } from './PreOrderModal';
 
@@ -66,6 +67,8 @@ export function UsedCarsPage({ language, copy, onOpenInquiry }: UsedCarsPageProp
 
   // Drive image overrides keyed by Model ID from folder 18JvRZYeKeyPEsyMr7MUqNhdst9aS4FoF
   const [driveImageOverrides, setDriveImageOverrides] = useState<Record<string, string>>({});
+  const [driveDirectImageOverrides, setDriveDirectImageOverrides] = useState<Record<string, string>>({});
+  const [driveIndexHydrated, setDriveIndexHydrated] = useState(false);
 
   const [fxRate, setFxRate] = useState<ExchangeRateState>({
     cnyToUsd: 0.138,
@@ -97,8 +100,9 @@ export function UsedCarsPage({ language, copy, onOpenInquiry }: UsedCarsPageProp
     modelsCsvText?: string | null;
     keyFeaturesCsvText?: string | null;
     driveImages?: Record<string, string>;
+    driveImageDirectUrls?: Record<string, string>;
   } | null) => {
-    if (!payload) return;
+    if (!payload) return false;
     if (payload.modelsCsvText || payload.keyFeaturesCsvText) {
       const rebuilt = buildVehicleModels(
         payload.modelsCsvText || OFFICIAL_MODELS_CSV,
@@ -108,9 +112,14 @@ export function UsedCarsPage({ language, copy, onOpenInquiry }: UsedCarsPageProp
         setModels(rebuilt);
       }
     }
-    if (payload.driveImages && Object.keys(payload.driveImages).length > 0) {
+    const hasImages = Boolean(payload.driveImages && Object.keys(payload.driveImages).length > 0);
+    if (hasImages && payload.driveImages) {
       setDriveImageOverrides((prev) => ({ ...prev, ...payload.driveImages }));
     }
+    if (payload.driveImageDirectUrls && Object.keys(payload.driveImageDirectUrls).length > 0) {
+      setDriveDirectImageOverrides((prev) => ({ ...prev, ...payload.driveImageDirectUrls }));
+    }
+    return hasImages;
   };
 
   const runCatalogRefresh = async () => {
@@ -118,6 +127,7 @@ export function UsedCarsPage({ language, copy, onOpenInquiry }: UsedCarsPageProp
     try {
       const fxPromise = refreshFxRate();
       let nextModels = models;
+      let gotDriveImages = false;
 
       try {
         const res = await fetch('/api/inventory/refresh', {
@@ -129,8 +139,9 @@ export function UsedCarsPage({ language, copy, onOpenInquiry }: UsedCarsPageProp
             modelsCsvText?: string | null;
             keyFeaturesCsvText?: string | null;
             driveImages?: Record<string, string>;
+            driveImageDirectUrls?: Record<string, string>;
           };
-          applyServerSnapshot(payload);
+          gotDriveImages = applyServerSnapshot(payload);
           if (payload.modelsCsvText || payload.keyFeaturesCsvText) {
             const rebuilt = buildVehicleModels(
               payload.modelsCsvText || OFFICIAL_MODELS_CSV,
@@ -143,13 +154,20 @@ export function UsedCarsPage({ language, copy, onOpenInquiry }: UsedCarsPageProp
         // Retain current catalog if server refresh is temporarily unavailable
       }
 
-      const freshImages = await resolveDriveFolderImagesByKeys(
-        nextModels.map((m) => m.id),
-        true
-      );
-      if (Object.keys(freshImages).length > 0) {
-        setDriveImageOverrides(freshImages);
+      // Only issue a separate /api/drive-images call if the inventory refresh did not return images
+      if (!gotDriveImages) {
+        const freshAssets = await resolveDriveFolderAssetsByKeys(
+          nextModels.map((m) => m.id),
+          true
+        );
+        if (Object.keys(freshAssets.images).length > 0) {
+          setDriveImageOverrides((prev) => ({ ...prev, ...freshAssets.images }));
+        }
+        if (Object.keys(freshAssets.directUrls).length > 0) {
+          setDriveDirectImageOverrides((prev) => ({ ...prev, ...freshAssets.directUrls }));
+        }
       }
+      setDriveIndexHydrated(true);
       markDailyRefreshCompleted(18, 0);
       await fxPromise;
     } finally {
@@ -161,14 +179,41 @@ export function UsedCarsPage({ language, copy, onOpenInquiry }: UsedCarsPageProp
   refreshRef.current = runCatalogRefresh;
 
   useEffect(() => {
+    let cancelled = false;
     refreshFxRate();
     initializeSlotIfUnset(18, 0);
 
+    // Safety fallback so cards never stay without an image URL if server is slow
+    const fallbackRevealTimer = window.setTimeout(() => {
+      if (!cancelled) setDriveIndexHydrated(true);
+    }, 1500);
+
     fetch('/api/inventory', { cache: 'no-store' })
       .then((res) => (res.ok ? res.json() : null))
-      .then((payload) => applyServerSnapshot(payload))
+      .then(async (payload) => {
+        if (cancelled) return;
+        const hasImages = applyServerSnapshot(payload);
+        if (!hasImages) {
+          const matched = await resolveDriveFolderAssetsByKeys(
+            INITIAL_VEHICLE_MODELS.map((m) => m.id),
+            false
+          );
+          if (!cancelled) {
+            if (Object.keys(matched.images).length > 0) {
+              setDriveImageOverrides((prev) => ({ ...prev, ...matched.images }));
+            }
+            if (Object.keys(matched.directUrls).length > 0) {
+              setDriveDirectImageOverrides((prev) => ({ ...prev, ...matched.directUrls }));
+            }
+          }
+        }
+      })
       .catch(() => {
         // Use embedded reference CSVs when offline
+      })
+      .finally(() => {
+        window.clearTimeout(fallbackRevealTimer);
+        if (!cancelled) setDriveIndexHydrated(true);
       });
 
     if (hasMissedScheduledRefresh(18, 0)) {
@@ -194,27 +239,16 @@ export function UsedCarsPage({ language, copy, onOpenInquiry }: UsedCarsPageProp
     document.addEventListener('visibilitychange', handleWakeCheck);
 
     return () => {
+      cancelled = true;
+      window.clearTimeout(fallbackRevealTimer);
       if (timerId !== null) window.clearTimeout(timerId);
       window.removeEventListener('focus', handleWakeCheck);
       document.removeEventListener('visibilitychange', handleWakeCheck);
     };
   }, []);
 
-  // Resolve Google Drive model photos indexed strictly by Model ID
-  useEffect(() => {
-    let cancelled = false;
-    resolveDriveFolderImagesByKeys(models.map((m) => m.id)).then((matched) => {
-      if (!cancelled && Object.keys(matched).length > 0) {
-        setDriveImageOverrides((prev) => ({ ...prev, ...matched }));
-      }
-    });
-    return () => {
-      cancelled = true;
-    };
-  }, [models]);
-
   const resolveModelImage = (model: VehicleModel) =>
-    driveImageOverrides[model.id] || model.imageUrl;
+    driveImageOverrides[model.id] || (driveIndexHydrated ? model.imageUrl : '');
 
   const getModelRefUsd = (model: VehicleModel) =>
     model.fobRefRmb > 0
@@ -636,20 +670,26 @@ export function UsedCarsPage({ language, copy, onOpenInquiry }: UsedCarsPageProp
                 >
                   {/* Clean Uniform 4:3 Image (Zero overlay pills) */}
                   <div className="relative aspect-[4/3] bg-zinc-950 overflow-hidden border-b border-zinc-800/70">
-                    <img
-                      key={resolvedImage}
-                      src={resolvedImage}
-                      alt={`${brandMeta?.label ?? model.brandDisplay} ${modelTitle}`}
-                      loading="lazy"
-                      referrerPolicy="no-referrer"
-                      onError={(ev) => {
-                        const target = ev.currentTarget;
-                        if (target.dataset.fallbackApplied === '1') return;
-                        target.dataset.fallbackApplied = '1';
-                        target.src = model.fallbackImageUrl;
-                      }}
-                      className="w-full h-full object-cover transition-transform duration-500 ease-out group-hover:scale-[1.03]"
-                    />
+                    {resolvedImage ? (
+                      <img
+                        key={resolvedImage}
+                        src={resolvedImage}
+                        alt={`${brandMeta?.label ?? model.brandDisplay} ${modelTitle}`}
+                        loading="lazy"
+                        decoding="async"
+                        referrerPolicy="no-referrer"
+                        onError={(ev) =>
+                          handleVehicleImageError(
+                            ev,
+                            driveDirectImageOverrides[model.id],
+                            model.fallbackImageUrl
+                          )
+                        }
+                        className="w-full h-full object-cover transition-transform duration-500 ease-out group-hover:scale-[1.03]"
+                      />
+                    ) : (
+                      <div className="w-full h-full bg-zinc-900/70 animate-pulse" />
+                    )}
                     <div className="absolute inset-0 bg-gradient-to-t from-black/45 via-transparent to-transparent" />
                   </div>
 
@@ -745,7 +785,10 @@ export function UsedCarsPage({ language, copy, onOpenInquiry }: UsedCarsPageProp
       {/* Model Detail Modal (Key Features + Reserved Specific Vehicles Interface) */}
       <ModelDetailModal
         model={activeModel}
-        imageUrl={activeModel ? resolveModelImage(activeModel) : ''}
+        imageUrl={activeModel ? resolveModelImage(activeModel) || activeModel.fallbackImageUrl : ''}
+        directDriveFallbackUrl={
+          activeModel ? driveDirectImageOverrides[activeModel.id] : undefined
+        }
         language={language}
         cnyToUsd={fxRate.cnyToUsd}
         copy={modelCopy}

@@ -1,7 +1,9 @@
 import 'dotenv/config';
+import crypto from 'crypto';
 import express from 'express';
 import fs from 'fs';
 import nodemailer from 'nodemailer';
+import os from 'os';
 import path from 'path';
 import { fileURLToPath } from 'url';
 
@@ -294,6 +296,8 @@ interface InventorySyncState {
   keyFeaturesCsvText: string | null;
   availableVehiclesCount: number;
   driveImages: Record<string, string>;
+  driveImageDirectUrls: Record<string, string>;
+  driveImageFileIds: Record<string, string>;
   specSheetIds: string[];
 }
 
@@ -386,15 +390,295 @@ const inventorySyncState: InventorySyncState = {
   keyFeaturesCsvText: null,
   availableVehiclesCount: 0,
   driveImages: {},
+  driveImageDirectUrls: {},
+  driveImageFileIds: {},
   specSheetIds: [],
 };
 
 let driveSpecSheetMap: Record<string, DriveSpecSheetRef> = {};
 const parsedSpecSheetCache: Record<string, { fetchedAt: number; data: ParsedModelSpecSheet }> = {};
 const SPEC_CACHE_TTL_MS = 1000 * 60 * 30;
+const DRIVE_SCAN_CONCURRENCY = 5;
+const DRIVE_CACHE_DIR = path.join(os.tmpdir(), 'jeca-auto-drive-cache');
+const DRIVE_IMAGES_CACHE_DIR = path.join(DRIVE_CACHE_DIR, 'images');
+const DRIVE_SPECS_CACHE_DIR = path.join(DRIVE_CACHE_DIR, 'specs');
+const DRIVE_MANIFEST_FILE = path.join(DRIVE_CACHE_DIR, 'manifest.json');
+
+interface CachedImageEntry {
+  buffer: Buffer;
+  contentType: string;
+  etag: string;
+  fetchedAt: number;
+}
+
+const IMAGE_MEMORY_CACHE_MAX_BYTES = 35 * 1024 * 1024;
+const IMAGE_CACHE_TTL_MS = 1000 * 60 * 60 * 24;
+const imageMemoryCache = new Map<string, CachedImageEntry>();
+let imageMemoryCacheBytes = 0;
+
+let inFlightDriveScan: Promise<{
+  images: Record<string, string>;
+  directUrls: Record<string, string>;
+  fileIds: Record<string, string>;
+  specSheets: Record<string, DriveSpecSheetRef>;
+}> | null = null;
+let inFlightInventoryRefresh: Promise<void> | null = null;
+const inFlightImageFetches = new Map<string, Promise<CachedImageEntry | null>>();
+const inFlightSpecFetches = new Map<string, Promise<{ specs: ParsedModelSpecSheet; stale: boolean } | null>>();
 
 let availableVehiclesByModelId: Record<string, AvailableVehicleRecord[]> = {};
 let allAvailableVehicles: AvailableVehicleRecord[] = [];
+
+function ensureDriveCacheDirs() {
+  try {
+    fs.mkdirSync(DRIVE_IMAGES_CACHE_DIR, { recursive: true });
+    fs.mkdirSync(DRIVE_SPECS_CACHE_DIR, { recursive: true });
+  } catch {
+    // Ignore read-only filesystem edge cases
+  }
+}
+
+function setMemoryCachedImage(fileId: string, entry: CachedImageEntry) {
+  const existing = imageMemoryCache.get(fileId);
+  if (existing) {
+    imageMemoryCacheBytes -= existing.buffer.length;
+    imageMemoryCache.delete(fileId);
+  }
+  while (
+    imageMemoryCacheBytes + entry.buffer.length > IMAGE_MEMORY_CACHE_MAX_BYTES &&
+    imageMemoryCache.size > 0
+  ) {
+    const oldestKey = imageMemoryCache.keys().next().value;
+    if (!oldestKey) break;
+    const oldest = imageMemoryCache.get(oldestKey);
+    if (oldest) imageMemoryCacheBytes -= oldest.buffer.length;
+    imageMemoryCache.delete(oldestKey);
+  }
+  if (entry.buffer.length <= IMAGE_MEMORY_CACHE_MAX_BYTES) {
+    imageMemoryCache.set(fileId, entry);
+    imageMemoryCacheBytes += entry.buffer.length;
+  }
+}
+
+function getMemoryCachedImage(fileId: string): CachedImageEntry | null {
+  const hit = imageMemoryCache.get(fileId);
+  if (!hit) return null;
+  // Promote to MRU position
+  imageMemoryCache.delete(fileId);
+  imageMemoryCache.set(fileId, hit);
+  return hit;
+}
+
+function readDiskCachedImage(fileId: string): CachedImageEntry | null {
+  try {
+    const binPath = path.join(DRIVE_IMAGES_CACHE_DIR, `${fileId}.bin`);
+    const metaPath = path.join(DRIVE_IMAGES_CACHE_DIR, `${fileId}.json`);
+    if (!fs.existsSync(binPath) || !fs.existsSync(metaPath)) return null;
+    const meta = JSON.parse(fs.readFileSync(metaPath, 'utf8')) as {
+      contentType: string;
+      etag: string;
+      fetchedAt: number;
+    };
+    const buffer = fs.readFileSync(binPath);
+    if (!meta?.contentType?.startsWith('image/') || buffer.length < 256) return null;
+    const entry: CachedImageEntry = {
+      buffer,
+      contentType: meta.contentType,
+      etag: meta.etag || `"${crypto.createHash('sha1').update(buffer).digest('hex')}"`,
+      fetchedAt: meta.fetchedAt || 0,
+    };
+    setMemoryCachedImage(fileId, entry);
+    return entry;
+  } catch {
+    return null;
+  }
+}
+
+function writeDiskCachedImage(fileId: string, entry: CachedImageEntry) {
+  try {
+    ensureDriveCacheDirs();
+    const binPath = path.join(DRIVE_IMAGES_CACHE_DIR, `${fileId}.bin`);
+    const metaPath = path.join(DRIVE_IMAGES_CACHE_DIR, `${fileId}.json`);
+    fs.writeFileSync(binPath, entry.buffer);
+    fs.writeFileSync(
+      metaPath,
+      JSON.stringify({
+        contentType: entry.contentType,
+        etag: entry.etag,
+        fetchedAt: entry.fetchedAt,
+      })
+    );
+  } catch {
+    // Non-fatal if disk cache is unavailable
+  }
+}
+
+function saveDriveManifestToDisk() {
+  try {
+    ensureDriveCacheDirs();
+    const payload = {
+      savedAt: Date.now(),
+      lastRefreshedAt: inventorySyncState.lastRefreshedAt,
+      driveImages: inventorySyncState.driveImages,
+      driveImageDirectUrls: inventorySyncState.driveImageDirectUrls,
+      driveImageFileIds: inventorySyncState.driveImageFileIds,
+      specSheetMap: driveSpecSheetMap,
+      keyFeaturesCsvText: inventorySyncState.keyFeaturesCsvText,
+      modelsCsvText: inventorySyncState.modelsCsvText,
+    };
+    const tmpPath = `${DRIVE_MANIFEST_FILE}.tmp`;
+    fs.writeFileSync(tmpPath, JSON.stringify(payload));
+    fs.renameSync(tmpPath, DRIVE_MANIFEST_FILE);
+  } catch {
+    // Non-fatal
+  }
+}
+
+function loadDriveManifestFromDisk() {
+  try {
+    if (!fs.existsSync(DRIVE_MANIFEST_FILE)) return;
+    const raw = JSON.parse(fs.readFileSync(DRIVE_MANIFEST_FILE, 'utf8')) as {
+      lastRefreshedAt?: string;
+      driveImages?: Record<string, string>;
+      driveImageDirectUrls?: Record<string, string>;
+      driveImageFileIds?: Record<string, string>;
+      specSheetMap?: Record<string, DriveSpecSheetRef>;
+      keyFeaturesCsvText?: string | null;
+      modelsCsvText?: string | null;
+    };
+    if (raw.driveImages && Object.keys(raw.driveImages).length > 0) {
+      inventorySyncState.driveImages = raw.driveImages;
+    }
+    if (raw.driveImageDirectUrls && Object.keys(raw.driveImageDirectUrls).length > 0) {
+      inventorySyncState.driveImageDirectUrls = raw.driveImageDirectUrls;
+    }
+    if (raw.driveImageFileIds && Object.keys(raw.driveImageFileIds).length > 0) {
+      inventorySyncState.driveImageFileIds = raw.driveImageFileIds;
+    }
+    if (raw.specSheetMap && Object.keys(raw.specSheetMap).length > 0) {
+      driveSpecSheetMap = raw.specSheetMap;
+      inventorySyncState.specSheetIds = Object.keys(driveSpecSheetMap).sort();
+    }
+    if (raw.keyFeaturesCsvText) {
+      inventorySyncState.keyFeaturesCsvText = raw.keyFeaturesCsvText;
+    }
+    if (raw.modelsCsvText) {
+      inventorySyncState.modelsCsvText = raw.modelsCsvText;
+    }
+    if (raw.lastRefreshedAt) {
+      inventorySyncState.lastRefreshedAt = raw.lastRefreshedAt;
+    }
+  } catch {
+    // Ignore corrupt disk cache
+  }
+}
+
+function readDiskCachedSpec(modelId: string): { fetchedAt: number; data: ParsedModelSpecSheet } | null {
+  try {
+    const filePath = path.join(DRIVE_SPECS_CACHE_DIR, `${modelId}.json`);
+    if (!fs.existsSync(filePath)) return null;
+    const raw = JSON.parse(fs.readFileSync(filePath, 'utf8')) as {
+      fetchedAt?: number;
+      data?: ParsedModelSpecSheet;
+    };
+    if (!raw?.data || !Array.isArray(raw.data.categories) || raw.data.categories.length === 0) {
+      return null;
+    }
+    return { fetchedAt: raw.fetchedAt || 0, data: raw.data };
+  } catch {
+    return null;
+  }
+}
+
+function writeDiskCachedSpec(modelId: string, entry: { fetchedAt: number; data: ParsedModelSpecSheet }) {
+  try {
+    ensureDriveCacheDirs();
+    const filePath = path.join(DRIVE_SPECS_CACHE_DIR, `${modelId}.json`);
+    const tmpPath = `${filePath}.tmp`;
+    fs.writeFileSync(tmpPath, JSON.stringify(entry));
+    fs.renameSync(tmpPath, filePath);
+  } catch {
+    // Non-fatal
+  }
+}
+
+function decodeHtmlEntities(input: string): string {
+  return input
+    .replace(/&amp;/g, '&')
+    .replace(/&quot;/g, '"')
+    .replace(/&#39;/g, "'")
+    .replace(/&lt;/g, '<')
+    .replace(/&gt;/g, '>');
+}
+
+function isHtmlPayload(text: string): boolean {
+  return /^\s*<!doctype|^\s*<html/i.test(text);
+}
+
+function looksLikeImageBuffer(buf: Buffer): boolean {
+  if (buf.length < 256) return false;
+  // Reject HTML / XML error pages masquerading with wrong Content-Type
+  const head = buf.subarray(0, 32).toString('utf8').trimStart().toLowerCase();
+  if (head.startsWith('<!doctype') || head.startsWith('<html') || head.startsWith('<?xml')) {
+    return false;
+  }
+  return true;
+}
+
+async function sleep(ms: number) {
+  await new Promise((resolve) => setTimeout(resolve, ms));
+}
+
+async function fetchWithRetry(
+  url: string,
+  options: RequestInit = {},
+  timeoutMs = 10000,
+  retries = 2,
+  baseDelayMs = 350
+): Promise<Response> {
+  let lastError: unknown;
+  for (let attempt = 0; attempt <= retries; attempt++) {
+    try {
+      const res = await fetch(url, {
+        ...options,
+        signal: AbortSignal.timeout(timeoutMs),
+        headers: {
+          'User-Agent': 'JECA-AUTO-Server/1.0',
+          ...(options.headers || {}),
+        },
+      });
+      if (res.ok) return res;
+      const retryable = res.status === 429 || res.status === 408 || res.status >= 500;
+      if (!retryable || attempt === retries) {
+        return res;
+      }
+    } catch (err) {
+      lastError = err;
+      if (attempt === retries) throw err;
+    }
+    const jitter = Math.floor(Math.random() * 150);
+    await sleep(baseDelayMs * Math.pow(2, attempt) + jitter);
+  }
+  throw lastError instanceof Error ? lastError : new Error(`Fetch failed: ${url}`);
+}
+
+async function mapWithConcurrency<T, R>(
+  items: T[],
+  concurrency: number,
+  worker: (item: T) => Promise<R>
+): Promise<R[]> {
+  const results = new Array<R>(items.length);
+  let cursor = 0;
+  const runWorker = async () => {
+    while (cursor < items.length) {
+      const idx = cursor++;
+      results[idx] = await worker(items[idx]);
+    }
+  };
+  const workers = Array.from({ length: Math.min(concurrency, items.length) }, () => runWorker());
+  await Promise.all(workers);
+  return results;
+}
 
 function parseServerCsvMatrix(csvText: string): string[][] {
   const rows: string[][] = [];
@@ -574,9 +858,9 @@ function parseEmbeddedDriveEntries(html: string): DriveFolderEntry[] {
   let match: RegExpExecArray | null;
   while ((match = re.exec(html)) !== null) {
     entries.push({
-      id: match[1].trim(),
-      href: match[2].trim(),
-      title: match[3].trim(),
+      id: decodeHtmlEntities(match[1].trim()),
+      href: decodeHtmlEntities(match[2].trim()),
+      title: decodeHtmlEntities(match[3].trim()),
     });
   }
   return entries;
@@ -584,29 +868,45 @@ function parseEmbeddedDriveEntries(html: string): DriveFolderEntry[] {
 
 async function resolvePublicDriveFolderAssets(): Promise<{
   images: Record<string, string>;
+  directUrls: Record<string, string>;
+  fileIds: Record<string, string>;
   specSheets: Record<string, DriveSpecSheetRef>;
 }> {
-  try {
-    const rootRes = await fetch(
-      `https://drive.google.com/embeddedfolderview?id=${encodeURIComponent(DRIVE_VEHICLE_IMAGES_FOLDER_ID)}#list`,
-      { headers: { 'Cache-Control': 'no-cache' }, signal: AbortSignal.timeout(8000) }
-    );
-    if (!rootRes.ok) return { images: {}, specSheets: {} };
-    const rootHtml = await rootRes.text();
-    const rootEntries = parseEmbeddedDriveEntries(rootHtml);
-    const subfolders = rootEntries.filter(
-      (entry) => entry.href.includes('/folders/') && /^[A-Za-z0-9_-]{3,}$/.test(entry.title)
-    );
-    if (subfolders.length === 0) return { images: {}, specSheets: {} };
+  if (inFlightDriveScan) {
+    return inFlightDriveScan;
+  }
 
-    const images: Record<string, string> = {};
-    const specSheets: Record<string, DriveSpecSheetRef> = {};
-    await Promise.all(
-      subfolders.map(async (folder) => {
+  inFlightDriveScan = (async () => {
+    const emptyResult = { images: {}, directUrls: {}, fileIds: {}, specSheets: {} };
+    try {
+      const rootRes = await fetchWithRetry(
+        `https://drive.google.com/embeddedfolderview?id=${encodeURIComponent(DRIVE_VEHICLE_IMAGES_FOLDER_ID)}#list`,
+        { headers: { 'Cache-Control': 'no-cache' } },
+        10000,
+        2,
+        400
+      );
+      if (!rootRes.ok) return emptyResult;
+      const rootHtml = await rootRes.text();
+      const rootEntries = parseEmbeddedDriveEntries(rootHtml);
+      const subfolders = rootEntries.filter(
+        (entry) => entry.href.includes('/folders/') && /^[A-Za-z0-9_-]{3,}$/.test(entry.title)
+      );
+      if (subfolders.length === 0) return emptyResult;
+
+      const images: Record<string, string> = {};
+      const directUrls: Record<string, string> = {};
+      const fileIds: Record<string, string> = {};
+      const specSheets: Record<string, DriveSpecSheetRef> = {};
+
+      await mapWithConcurrency(subfolders, DRIVE_SCAN_CONCURRENCY, async (folder) => {
         try {
-          const subRes = await fetch(
+          const subRes = await fetchWithRetry(
             `https://drive.google.com/embeddedfolderview?id=${encodeURIComponent(folder.id)}#list`,
-            { headers: { 'Cache-Control': 'no-cache' }, signal: AbortSignal.timeout(8000) }
+            { headers: { 'Cache-Control': 'no-cache' } },
+            10000,
+            2,
+            300
           );
           if (!subRes.ok) return;
           const subHtml = await subRes.text();
@@ -621,7 +921,10 @@ async function resolvePublicDriveFolderAssets(): Promise<{
             )
             .sort((a, b) => a.title.localeCompare(b.title));
           if (imageFiles[0]?.id) {
-            images[folder.title] = `https://lh3.googleusercontent.com/d/${imageFiles[0].id}=w1000`;
+            const fid = imageFiles[0].id;
+            fileIds[folder.title] = fid;
+            images[folder.title] = `/api/drive-image/${encodeURIComponent(fid)}`;
+            directUrls[folder.title] = `https://drive.google.com/thumbnail?id=${encodeURIComponent(fid)}&sz=w1000`;
           }
 
           const sheetFile =
@@ -638,16 +941,107 @@ async function resolvePublicDriveFolderAssets(): Promise<{
               sheetUrl: `https://docs.google.com/spreadsheets/d/${sheetFile.id}/edit`,
             };
           }
-        } catch {
-          // Ignore individual subfolder timeout/read error
+        } catch (err) {
+          console.error(`Drive subfolder scan failed (${folder.title}):`, err);
         }
-      })
-    );
-    return { images, specSheets };
-  } catch (err) {
-    console.error('Public Drive folder asset scan failed:', err);
-    return { images: {}, specSheets: {} };
+      });
+      return { images, directUrls, fileIds, specSheets };
+    } catch (err) {
+      console.error('Public Drive folder asset scan failed:', err);
+      return emptyResult;
+    } finally {
+      inFlightDriveScan = null;
+    }
+  })();
+
+  return inFlightDriveScan;
+}
+
+function mergeDriveAssets(result: {
+  images: Record<string, string>;
+  directUrls: Record<string, string>;
+  fileIds: Record<string, string>;
+  specSheets: Record<string, DriveSpecSheetRef>;
+}) {
+  let updated = false;
+  if (Object.keys(result.images).length > 0) {
+    inventorySyncState.driveImages = { ...inventorySyncState.driveImages, ...result.images };
+    inventorySyncState.driveImageDirectUrls = {
+      ...inventorySyncState.driveImageDirectUrls,
+      ...result.directUrls,
+    };
+    inventorySyncState.driveImageFileIds = {
+      ...inventorySyncState.driveImageFileIds,
+      ...result.fileIds,
+    };
+    updated = true;
   }
+  if (Object.keys(result.specSheets).length > 0) {
+    driveSpecSheetMap = { ...driveSpecSheetMap, ...result.specSheets };
+    inventorySyncState.specSheetIds = Object.keys(driveSpecSheetMap).sort();
+    updated = true;
+  }
+  if (updated) {
+    saveDriveManifestToDisk();
+  }
+}
+
+async function fetchDriveImageWithFallback(fileId: string, forceRefresh = false): Promise<CachedImageEntry | null> {
+  if (!forceRefresh) {
+    const mem = getMemoryCachedImage(fileId);
+    if (mem && Date.now() - mem.fetchedAt < IMAGE_CACHE_TTL_MS) {
+      return mem;
+    }
+    const disk = readDiskCachedImage(fileId);
+    if (disk && Date.now() - disk.fetchedAt < IMAGE_CACHE_TTL_MS) {
+      return disk;
+    }
+  }
+
+  const existingPromise = inFlightImageFetches.get(fileId);
+  if (existingPromise) return existingPromise;
+
+  const promise = (async () => {
+    const upstreamUrls = [
+      `https://lh3.googleusercontent.com/d/${encodeURIComponent(fileId)}=w1000-rj`,
+      `https://lh3.googleusercontent.com/d/${encodeURIComponent(fileId)}=w1000`,
+      `https://drive.google.com/thumbnail?id=${encodeURIComponent(fileId)}&sz=w1000`,
+      `https://drive.usercontent.google.com/download?id=${encodeURIComponent(fileId)}&export=view`,
+      `https://drive.google.com/uc?export=view&id=${encodeURIComponent(fileId)}`,
+    ];
+
+    for (const url of upstreamUrls) {
+      try {
+        const res = await fetchWithRetry(url, { redirect: 'follow' }, 9000, 1, 250);
+        if (!res.ok) continue;
+        const ct = (res.headers.get('content-type') || '').split(';')[0].trim().toLowerCase();
+        if (!ct.startsWith('image/')) continue;
+        const arr = await res.arrayBuffer();
+        const buffer = Buffer.from(arr);
+        if (!looksLikeImageBuffer(buffer)) continue;
+        const etag = `"${crypto.createHash('sha1').update(buffer).digest('hex')}"`;
+        const entry: CachedImageEntry = {
+          buffer,
+          contentType: ct,
+          etag,
+          fetchedAt: Date.now(),
+        };
+        setMemoryCachedImage(fileId, entry);
+        writeDiskCachedImage(fileId, entry);
+        return entry;
+      } catch {
+        // Try next upstream endpoint
+      }
+    }
+
+    // Serve stale copy from memory or disk if Google Drive is transiently unreachable
+    return getMemoryCachedImage(fileId) || readDiskCachedImage(fileId);
+  })().finally(() => {
+    inFlightImageFetches.delete(fileId);
+  });
+
+  inFlightImageFetches.set(fileId, promise);
+  return promise;
 }
 
 function parseSpecSheetCsv(
@@ -722,13 +1116,16 @@ function parseSpecSheetCsv(
 async function fetchOptionalCsv(url: string, label: string): Promise<string | null> {
   if (!url) return null;
   try {
-    const res = await fetch(url, {
-      headers: { 'Cache-Control': 'no-cache' },
-      signal: AbortSignal.timeout(8000),
-    });
+    const res = await fetchWithRetry(
+      url,
+      { headers: { 'Cache-Control': 'no-cache' }, redirect: 'follow' },
+      10000,
+      2,
+      350
+    );
     if (res.ok) {
       const text = await res.text();
-      if (text.trim() && !text.trimStart().startsWith('<!DOCTYPE')) return text;
+      if (text.trim() && !isHtmlPayload(text)) return text;
     }
   } catch (err) {
     console.error(`${label} refresh failed:`, err);
@@ -736,71 +1133,165 @@ async function fetchOptionalCsv(url: string, label: string): Promise<string | nu
   return null;
 }
 
+async function fetchGoogleSheetCsvWithFallback(sheetId: string, label: string): Promise<string | null> {
+  const encodedId = encodeURIComponent(sheetId);
+  const candidates = [
+    `https://docs.google.com/spreadsheets/d/${encodedId}/export?format=csv`,
+    `https://docs.google.com/spreadsheets/d/${encodedId}/gviz/tq?tqx=out:csv`,
+  ];
+  for (const url of candidates) {
+    const csv = await fetchOptionalCsv(url, label);
+    if (csv) return csv;
+  }
+  return null;
+}
+
+async function fetchModelSpecSheetResilient(
+  modelId: string,
+  forceRefresh = false
+): Promise<{ specs: ParsedModelSpecSheet; stale: boolean } | null> {
+  const memCached = parsedSpecSheetCache[modelId] || readDiskCachedSpec(modelId);
+  if (memCached && !parsedSpecSheetCache[modelId]) {
+    parsedSpecSheetCache[modelId] = memCached;
+  }
+  if (!forceRefresh && memCached && Date.now() - memCached.fetchedAt < SPEC_CACHE_TTL_MS) {
+    return { specs: memCached.data, stale: false };
+  }
+
+  const inflight = inFlightSpecFetches.get(modelId);
+  if (inflight) return inflight;
+
+  const task = (async () => {
+    let ref = driveSpecSheetMap[modelId];
+    if (!ref || forceRefresh) {
+      const fresh = await resolvePublicDriveFolderAssets();
+      mergeDriveAssets(fresh);
+      ref = driveSpecSheetMap[modelId];
+    }
+
+    if (ref) {
+      const csvText = await fetchGoogleSheetCsvWithFallback(ref.sheetId, `Spec sheet ${modelId}`);
+      if (csvText) {
+        const parsed = parseSpecSheetCsv(modelId, ref, csvText);
+        if (parsed.categories.length > 0) {
+          const entry = { fetchedAt: Date.now(), data: parsed };
+          parsedSpecSheetCache[modelId] = entry;
+          writeDiskCachedSpec(modelId, entry);
+          return { specs: parsed, stale: false };
+        }
+      }
+    }
+
+    // Stale-while-revalidate fallback so transient Drive/Sheets issues don't break users
+    if (memCached) {
+      return { specs: memCached.data, stale: true };
+    }
+    return null;
+  })().finally(() => {
+    inFlightSpecFetches.delete(modelId);
+  });
+
+  inFlightSpecFetches.set(modelId, task);
+  return task;
+}
+
+async function warmDriveAssetCaches() {
+  const fileIds = Array.from(new Set(Object.values(inventorySyncState.driveImageFileIds)));
+  await mapWithConcurrency(fileIds, 4, async (fid) => {
+    try {
+      await fetchDriveImageWithFallback(fid, false);
+    } catch {
+      // Best-effort warmup
+    }
+  });
+
+  const modelIds = Object.keys(driveSpecSheetMap);
+  await mapWithConcurrency(modelIds, 4, async (modelId) => {
+    try {
+      await fetchModelSpecSheetResilient(modelId, false);
+    } catch {
+      // Best-effort warmup
+    }
+  });
+}
+
 async function runServerInventoryRefresh(reason: 'startup' | 'daily_1800' | 'manual') {
-  const csvUrl = process.env.INVENTORY_CSV_URL?.trim();
-  const sheetId = process.env.INVENTORY_SHEET_ID?.trim();
-  const sheetGid = process.env.INVENTORY_SHEET_GID?.trim();
-  const modelsCsvUrl = process.env.MODELS_CSV_URL?.trim() || '';
-  const availableVehiclesCsvUrl = process.env.INVENTORY_VEHICLES_CSV_URL?.trim() || '';
+  if (inFlightInventoryRefresh) {
+    return inFlightInventoryRefresh;
+  }
 
-  const targetUrl =
-    csvUrl ||
-    (sheetId
-      ? `https://docs.google.com/spreadsheets/d/${encodeURIComponent(sheetId)}/export?format=csv${
-          sheetGid ? `&gid=${encodeURIComponent(sheetGid)}` : ''
-        }`
-      : '');
-  const keyFeaturesUrl = KEY_FEATURES_SHEET_ID
-    ? `https://docs.google.com/spreadsheets/d/${encodeURIComponent(KEY_FEATURES_SHEET_ID)}/export?format=csv`
-    : '';
+  inFlightInventoryRefresh = (async () => {
+    const csvUrl = process.env.INVENTORY_CSV_URL?.trim();
+    const sheetId = process.env.INVENTORY_SHEET_ID?.trim();
+    const sheetGid = process.env.INVENTORY_SHEET_GID?.trim();
+    const modelsCsvUrl = process.env.MODELS_CSV_URL?.trim() || '';
+    const availableVehiclesCsvUrl = process.env.INVENTORY_VEHICLES_CSV_URL?.trim() || '';
 
-  const [csvResult, modelsCsvResult, keyFeaturesCsvResult, vehiclesCsvResult, driveAssetsResult] =
-    await Promise.all([
-      fetchOptionalCsv(targetUrl, 'External inventory CSV'),
-      fetchOptionalCsv(modelsCsvUrl, 'Models catalog CSV'),
-      fetchOptionalCsv(keyFeaturesUrl, 'Key Features By ID sheet'),
-      fetchOptionalCsv(availableVehiclesCsvUrl, 'Available vehicles CSV'),
-      resolvePublicDriveFolderAssets(),
-    ]);
+    const targetUrl =
+      csvUrl ||
+      (sheetId
+        ? `https://docs.google.com/spreadsheets/d/${encodeURIComponent(sheetId)}/export?format=csv${
+            sheetGid ? `&gid=${encodeURIComponent(sheetGid)}` : ''
+          }`
+        : '');
+    const keyFeaturesUrl = KEY_FEATURES_SHEET_ID
+      ? `https://docs.google.com/spreadsheets/d/${encodeURIComponent(KEY_FEATURES_SHEET_ID)}/export?format=csv`
+      : '';
 
-  if (csvResult !== null) {
-    inventorySyncState.csvText = csvResult;
-  }
-  if (modelsCsvResult !== null) {
-    inventorySyncState.modelsCsvText = modelsCsvResult;
-  }
-  if (keyFeaturesCsvResult !== null) {
-    inventorySyncState.keyFeaturesCsvText = keyFeaturesCsvResult;
-  }
-  if (Object.keys(driveAssetsResult.images).length > 0) {
-    inventorySyncState.driveImages = driveAssetsResult.images;
-  }
-  if (Object.keys(driveAssetsResult.specSheets).length > 0) {
-    driveSpecSheetMap = driveAssetsResult.specSheets;
-    inventorySyncState.specSheetIds = Object.keys(driveSpecSheetMap).sort();
-    for (const key of Object.keys(parsedSpecSheetCache)) {
-      delete parsedSpecSheetCache[key];
+    const [csvResult, modelsCsvResult, keyFeaturesCsvResult, vehiclesCsvResult, driveAssetsResult] =
+      await Promise.all([
+        fetchOptionalCsv(targetUrl, 'External inventory CSV'),
+        fetchOptionalCsv(modelsCsvUrl, 'Models catalog CSV'),
+        KEY_FEATURES_SHEET_ID
+          ? fetchGoogleSheetCsvWithFallback(KEY_FEATURES_SHEET_ID, 'Key Features By ID sheet')
+          : Promise.resolve(null),
+        fetchOptionalCsv(availableVehiclesCsvUrl, 'Available vehicles CSV'),
+        resolvePublicDriveFolderAssets(),
+      ]);
+
+    if (csvResult !== null) {
+      inventorySyncState.csvText = csvResult;
     }
-  }
-
-  if (vehiclesCsvResult !== null) {
-    const parsed = parseAvailableVehiclesCsv(vehiclesCsvResult, inventorySyncState.driveImages);
-    allAvailableVehicles = parsed;
-    const grouped: Record<string, AvailableVehicleRecord[]> = {};
-    for (const v of parsed) {
-      if (!grouped[v.modelId]) grouped[v.modelId] = [];
-      grouped[v.modelId].push(v);
+    if (modelsCsvResult !== null) {
+      inventorySyncState.modelsCsvText = modelsCsvResult;
     }
-    availableVehiclesByModelId = grouped;
-    inventorySyncState.availableVehiclesCount = parsed.length;
-  }
+    if (keyFeaturesCsvResult !== null) {
+      inventorySyncState.keyFeaturesCsvText = keyFeaturesCsvResult;
+    }
 
-  inventorySyncState.hasExternalSource = Boolean(
-    targetUrl || modelsCsvUrl || availableVehiclesCsvUrl || keyFeaturesUrl
-  );
-  inventorySyncState.lastRefreshedAt = new Date().toISOString();
-  inventorySyncState.nextScheduledRefreshAt = getNext1800UtcDate().toISOString();
-  inventorySyncState.lastReason = reason;
+    mergeDriveAssets(driveAssetsResult);
+
+    if (reason === 'manual' && Object.keys(driveAssetsResult.specSheets).length > 0) {
+      // Mark cached spec entries stale so manual refresh fetches fresh sheet content on next view
+      for (const key of Object.keys(parsedSpecSheetCache)) {
+        parsedSpecSheetCache[key].fetchedAt = 0;
+      }
+    }
+
+    if (vehiclesCsvResult !== null) {
+      const parsed = parseAvailableVehiclesCsv(vehiclesCsvResult, inventorySyncState.driveImages);
+      allAvailableVehicles = parsed;
+      const grouped: Record<string, AvailableVehicleRecord[]> = {};
+      for (const v of parsed) {
+        if (!grouped[v.modelId]) grouped[v.modelId] = [];
+        grouped[v.modelId].push(v);
+      }
+      availableVehiclesByModelId = grouped;
+      inventorySyncState.availableVehiclesCount = parsed.length;
+    }
+
+    inventorySyncState.hasExternalSource = Boolean(
+      targetUrl || modelsCsvUrl || availableVehiclesCsvUrl || keyFeaturesUrl
+    );
+    inventorySyncState.lastRefreshedAt = new Date().toISOString();
+    inventorySyncState.nextScheduledRefreshAt = getNext1800UtcDate().toISOString();
+    inventorySyncState.lastReason = reason;
+    saveDriveManifestToDisk();
+  })().finally(() => {
+    inFlightInventoryRefresh = null;
+  });
+
+  return inFlightInventoryRefresh;
 }
 
 let dailyTimer: ReturnType<typeof setTimeout> | null = null;
@@ -823,13 +1314,22 @@ function scheduleNextDaily1800Refresh() {
 
 async function startServer() {
   const app = express();
+  app.set('trust proxy', 1);
   app.use(express.json({ limit: '1mb' }));
 
-  await runServerInventoryRefresh('startup');
+  // Load last-known-good snapshot synchronously for instant, reliable cold starts
+  ensureDriveCacheDirs();
+  loadDriveManifestFromDisk();
   scheduleNextDaily1800Refresh();
 
   app.get('/api/health', (_req, res) => {
-    res.json({ ok: true, status: 'healthy', timestamp: new Date().toISOString() });
+    res.json({
+      ok: true,
+      status: 'healthy',
+      driveImagesCount: Object.keys(inventorySyncState.driveImages).length,
+      specSheetsCount: inventorySyncState.specSheetIds.length,
+      timestamp: new Date().toISOString(),
+    });
   });
 
   app.get('/api/inventory', (_req, res) => {
@@ -838,28 +1338,69 @@ async function startServer() {
   });
 
   app.post('/api/inventory/refresh', async (_req, res) => {
-    await runServerInventoryRefresh('manual');
-    res.setHeader('Cache-Control', 'no-store');
-    res.json(inventorySyncState);
+    try {
+      await runServerInventoryRefresh('manual');
+      // Refresh image/spec caches in background without blocking response
+      void warmDriveAssetCaches();
+      res.setHeader('Cache-Control', 'no-store');
+      res.json(inventorySyncState);
+    } catch (err) {
+      console.error('Manual inventory refresh failed:', err);
+      res.status(500).json({ ok: false, error: 'Inventory refresh failed.' });
+    }
+  });
+
+  // Same-origin cached Google Drive image proxy (eliminates browser hotlink/429/CORS failures)
+  app.get('/api/drive-image/:fileId', async (req, res) => {
+    const fileId = (req.params.fileId || '').trim();
+    if (!fileId || !/^[A-Za-z0-9_-]{10,120}$/.test(fileId)) {
+      res.status(400).json({ ok: false, error: 'Invalid Drive file ID.' });
+      return;
+    }
+
+    try {
+      const forceRefresh = req.query.refresh === '1';
+      const entry = await fetchDriveImageWithFallback(fileId, forceRefresh);
+      if (!entry) {
+        res.status(404).send('Image unavailable');
+        return;
+      }
+
+      res.setHeader('Content-Type', entry.contentType);
+      res.setHeader('ETag', entry.etag);
+      res.setHeader('Cache-Control', 'public, max-age=86400, stale-while-revalidate=604800');
+      res.setHeader('X-Content-Type-Options', 'nosniff');
+
+      if (!forceRefresh && req.headers['if-none-match'] === entry.etag) {
+        res.status(304).end();
+        return;
+      }
+
+      res.status(200).send(entry.buffer);
+    } catch (err) {
+      console.error(`Drive image proxy error (${fileId}):`, err);
+      res.status(502).send('Image proxy error');
+    }
   });
 
   app.get('/api/drive-images', async (req, res) => {
-    if (req.query.refresh === '1' || Object.keys(inventorySyncState.driveImages).length === 0) {
-      const fresh = await resolvePublicDriveFolderAssets();
-      if (Object.keys(fresh.images).length > 0) {
-        inventorySyncState.driveImages = fresh.images;
+    try {
+      if (req.query.refresh === '1' || Object.keys(inventorySyncState.driveImages).length === 0) {
+        const fresh = await resolvePublicDriveFolderAssets();
+        mergeDriveAssets(fresh);
       }
-      if (Object.keys(fresh.specSheets).length > 0) {
-        driveSpecSheetMap = fresh.specSheets;
-        inventorySyncState.specSheetIds = Object.keys(driveSpecSheetMap).sort();
-      }
+      res.setHeader('Cache-Control', 'no-store');
+      res.json({
+        images: inventorySyncState.driveImages,
+        directUrls: inventorySyncState.driveImageDirectUrls,
+        fileIds: inventorySyncState.driveImageFileIds,
+        specSheetIds: inventorySyncState.specSheetIds,
+        lastRefreshedAt: inventorySyncState.lastRefreshedAt,
+      });
+    } catch (err) {
+      console.error('Drive images list endpoint error:', err);
+      res.status(500).json({ ok: false, error: 'Unable to load Drive image index.' });
     }
-    res.setHeader('Cache-Control', 'no-store');
-    res.json({
-      images: inventorySyncState.driveImages,
-      specSheetIds: inventorySyncState.specSheetIds,
-      lastRefreshedAt: inventorySyncState.lastRefreshedAt,
-    });
   });
 
   // Read & parse structured vehicle specification sheet from the Model ID's Drive subfolder
@@ -871,41 +1412,18 @@ async function startServer() {
       return;
     }
 
-    const forceRefresh = req.query.refresh === '1';
-    const cached = parsedSpecSheetCache[modelId];
-    if (!forceRefresh && cached && Date.now() - cached.fetchedAt < SPEC_CACHE_TTL_MS) {
-      res.json({ ok: true, specs: cached.data });
-      return;
-    }
-
-    let ref = driveSpecSheetMap[modelId];
-    if (!ref || forceRefresh) {
-      const fresh = await resolvePublicDriveFolderAssets();
-      if (Object.keys(fresh.images).length > 0) {
-        inventorySyncState.driveImages = fresh.images;
+    try {
+      const forceRefresh = req.query.refresh === '1';
+      const result = await fetchModelSpecSheetResilient(modelId, forceRefresh);
+      if (!result) {
+        res.status(404).json({ ok: false, error: 'Spec sheet not available for this model ID.' });
+        return;
       }
-      if (Object.keys(fresh.specSheets).length > 0) {
-        driveSpecSheetMap = fresh.specSheets;
-        inventorySyncState.specSheetIds = Object.keys(driveSpecSheetMap).sort();
-      }
-      ref = driveSpecSheetMap[modelId];
-    }
-
-    if (!ref) {
-      res.status(404).json({ ok: false, error: 'Spec sheet not found for this model ID.' });
-      return;
-    }
-
-    const exportUrl = `https://docs.google.com/spreadsheets/d/${encodeURIComponent(ref.sheetId)}/export?format=csv`;
-    const csvText = await fetchOptionalCsv(exportUrl, `Spec sheet ${modelId}`);
-    if (!csvText) {
+      res.json({ ok: true, specs: result.specs, stale: result.stale });
+    } catch (err) {
+      console.error(`Spec sheet endpoint error (${modelId}):`, err);
       res.status(502).json({ ok: false, error: 'Unable to fetch spec sheet from Google Drive.' });
-      return;
     }
-
-    const parsed = parseSpecSheetCsv(modelId, ref, csvText);
-    parsedSpecSheetCache[modelId] = { fetchedAt: Date.now(), data: parsed };
-    res.json({ ok: true, specs: parsed });
   });
 
   // Reserved interface: concrete sellable vehicle listings indexed by Model ID
@@ -1007,6 +1525,10 @@ async function startServer() {
   const PORT = Number(process.env.PORT || 3000);
   app.listen(PORT, '0.0.0.0', () => {
     console.log(`JECA AUTO server running on http://0.0.0.0:${PORT}`);
+    // Run startup Drive sync & asset warmup in background so cold starts never block health checks
+    void runServerInventoryRefresh('startup')
+      .then(() => warmDriveAssetCaches())
+      .catch((err) => console.error('Startup background Drive sync error:', err));
   });
 }
 

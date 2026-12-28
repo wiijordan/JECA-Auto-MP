@@ -1,5 +1,5 @@
 import { ArrowLeft, ExternalLink, RefreshCw } from 'lucide-react';
-import { useCallback, useEffect, useState } from 'react';
+import { useCallback, useEffect, useRef, useState } from 'react';
 import {
   translateSpecCategory,
   translateSpecLabel,
@@ -27,32 +27,51 @@ export function VehicleSpecsView({
   const [isLoading, setIsLoading] = useState(true);
   const [hasError, setHasError] = useState(false);
   const [activeCategory, setActiveCategory] = useState<string>('all');
+  const requestSeqRef = useRef(0);
 
   const fetchSpecs = useCallback(
     async (forceRefresh = false) => {
+      const seq = ++requestSeqRef.current;
       setIsLoading(true);
       setHasError(false);
-      try {
-        const query = forceRefresh ? '?refresh=1' : '';
-        const res = await fetch(
-          `/api/models/${encodeURIComponent(modelId)}/specs${query}`,
-          { cache: 'no-store' }
-        );
-        if (!res.ok) {
-          throw new Error(`HTTP ${res.status}`);
+
+      const query = forceRefresh ? '?refresh=1' : '';
+      const url = `/api/models/${encodeURIComponent(modelId)}/specs${query}`;
+
+      for (let attempt = 0; attempt < 2; attempt++) {
+        const controller = new AbortController();
+        const timeoutId = window.setTimeout(() => controller.abort(), 14000);
+        try {
+          const res = await fetch(url, { cache: 'no-store', signal: controller.signal });
+          if (!res.ok) {
+            throw new Error(`HTTP ${res.status}`);
+          }
+          const payload = (await res.json()) as {
+            ok?: boolean;
+            specs?: ModelSpecSheet;
+          };
+          if (!payload.ok || !payload.specs || !Array.isArray(payload.specs.categories)) {
+            throw new Error('Invalid spec payload');
+          }
+          if (seq === requestSeqRef.current) {
+            setSpecs(payload.specs);
+            setHasError(false);
+            setIsLoading(false);
+          }
+          window.clearTimeout(timeoutId);
+          return;
+        } catch {
+          window.clearTimeout(timeoutId);
+          if (seq !== requestSeqRef.current) return;
+          if (attempt === 0) {
+            await new Promise((r) => window.setTimeout(r, 500));
+            if (seq !== requestSeqRef.current) return;
+          } else {
+            // Preserve previously rendered specs on transient refresh error
+            setHasError(true);
+            setIsLoading(false);
+          }
         }
-        const payload = (await res.json()) as {
-          ok?: boolean;
-          specs?: ModelSpecSheet;
-        };
-        if (!payload.ok || !payload.specs) {
-          throw new Error('Invalid spec payload');
-        }
-        setSpecs(payload.specs);
-      } catch {
-        setHasError(true);
-      } finally {
-        setIsLoading(false);
       }
     },
     [modelId]
@@ -62,6 +81,9 @@ export function VehicleSpecsView({
     setActiveCategory('all');
     setSpecs(null);
     void fetchSpecs(false);
+    return () => {
+      requestSeqRef.current += 1;
+    };
   }, [fetchSpecs]);
 
   const categories = specs?.categories ?? [];
@@ -146,8 +168,8 @@ export function VehicleSpecsView({
         </div>
       )}
 
-      {/* Error State */}
-      {hasError && !isLoading && (
+      {/* Full Error State (when no cached specs exist yet) */}
+      {hasError && !isLoading && !specs && (
         <div className="rounded-lg bg-zinc-950/70 border border-zinc-800 p-6 flex flex-col sm:flex-row sm:items-center justify-between gap-4">
           <p className="text-sm text-zinc-300">{copy.error}</p>
           <button
@@ -161,8 +183,22 @@ export function VehicleSpecsView({
         </div>
       )}
 
+      {/* Inline warning when refresh fails while keeping existing specs visible */}
+      {hasError && !isLoading && specs && (
+        <div className="rounded-md bg-zinc-950/80 border border-zinc-700/80 px-3.5 py-2.5 flex items-center justify-between gap-3 text-xs text-zinc-300">
+          <span>{copy.error}</span>
+          <button
+            type="button"
+            onClick={() => void fetchSpecs(true)}
+            className="text-zinc-100 hover:text-white underline underline-offset-2 shrink-0 cursor-pointer"
+          >
+            {copy.retryBtn}
+          </button>
+        </div>
+      )}
+
       {/* Loaded Spec Categories */}
-      {!hasError && specs && categories.length > 0 && (
+      {specs && categories.length > 0 && (
         <>
           {/* Category Filter Strip */}
           <div
