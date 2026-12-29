@@ -73,11 +73,11 @@ export function Footer({ language, onChangeLanguage, onNavigate, copy, navCopy }
             </h3>
             <div className="space-y-2.5 text-sm">
               <a
-                href="mailto:jerryyang@jecaauto.com"
+                href="mailto:General@jecaauto.com"
                 className="flex items-center gap-2.5 text-zinc-300 hover:text-white transition-colors"
               >
                 <Mail className="w-4 h-4 text-zinc-500 shrink-0" />
-                <span className="font-mono text-xs sm:text-sm">jerryyang@jecaauto.com</span>
+                <span className="font-mono text-xs sm:text-sm">General@jecaauto.com</span>
               </a>
               <a
                 href="tel:+8613371970280"
@@ -97,7 +97,7 @@ export function Footer({ language, onChangeLanguage, onNavigate, copy, navCopy }
               </h3>
               <div className="flex flex-col gap-1.5 text-sm">
                 <a
-                  href="https://www.facebook.com/Jecaauto"
+                  href="https://www.facebook.com/profile.php?id=61597828335341&sk=about"
                   target="_blank"
                   rel="noreferrer"
                   className="text-zinc-300 hover:text-white transition-colors"

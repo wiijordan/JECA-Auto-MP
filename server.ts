@@ -42,7 +42,7 @@ interface PreOrderBody {
   totalEstimatedLandedUsd?: number;
 }
 
-const RECIPIENT_EMAIL = 'jerryyang@jecaauto.com';
+const RECIPIENT_EMAIL = 'General@jecaauto.com';
 const preOrderHistory: Array<PreOrderBody & { orderId: string; createdAt: string }> = [];
 
 function escapeHtml(value: string): string {
@@ -284,6 +284,36 @@ interface ParsedModelSpecSheet {
   categories: ParsedSpecCategoryGroup[];
 }
 
+type RefreshReason = 'startup' | 'daily_1800' | 'catchup_1800' | 'manual' | 'cron';
+
+interface DailyRefreshRunRecord {
+  startedAt: string;
+  finishedAt: string;
+  durationMs: number;
+  reason: RefreshReason;
+  slotKey: string;
+  status: 'success' | 'partial' | 'error';
+  imagesUpdated: number;
+  imagesUnchanged: number;
+  specsUpdated: number;
+  specsUnchanged: number;
+  keyFeaturesUpdated: boolean;
+  driveFoldersCount: number;
+  error?: string;
+}
+
+interface DailyRefreshRuleState {
+  enabled: boolean;
+  cronExpression: string;
+  hour: number;
+  minute: number;
+  timeZone: string;
+  lastDailySlotKey: string;
+  lastStatus: 'idle' | 'running' | 'success' | 'partial' | 'error';
+  lastError: string | null;
+  recentRuns: DailyRefreshRunRecord[];
+}
+
 interface CacheSyncSummary {
   imagesUpdated: number;
   imagesUnchanged: number;
@@ -300,7 +330,7 @@ interface InventorySyncState {
   nextScheduledRefreshAt: string;
   timeZone: string;
   refreshHour: number;
-  lastReason: 'startup' | 'daily_1800' | 'manual';
+  lastReason: RefreshReason;
   hasExternalSource: boolean;
   csvText: string | null;
   modelsCsvText: string | null;
@@ -313,6 +343,7 @@ interface InventorySyncState {
   specSheetIds: string[];
   driveSpecHashes: Record<string, string>;
   syncSummary: CacheSyncSummary;
+  scheduleRule: DailyRefreshRuleState;
 }
 
 function getTimeZoneWallParts(date: Date, timeZone: string) {
@@ -387,6 +418,35 @@ function getNext1800UtcDate(now = new Date(), timeZone = REFRESH_TIMEZONE): Date
   }
 }
 
+function getLatestPassed1800SlotKey(now = new Date(), timeZone = REFRESH_TIMEZONE): string {
+  try {
+    const parts = getTimeZoneWallParts(now, timeZone);
+    const hasPassedToday =
+      parts.hour > REFRESH_HOUR || (parts.hour === REFRESH_HOUR && parts.minute >= REFRESH_MINUTE);
+    const slotDate = new Date(
+      Date.UTC(parts.year, parts.month - 1, hasPassedToday ? parts.day : parts.day - 1)
+    );
+    const y = slotDate.getUTCFullYear();
+    const m = String(slotDate.getUTCMonth() + 1).padStart(2, '0');
+    const d = String(slotDate.getUTCDate()).padStart(2, '0');
+    return `${y}-${m}-${d}`;
+  } catch {
+    const fallback = new Date(now.getTime());
+    if (
+      fallback.getHours() < REFRESH_HOUR ||
+      (fallback.getHours() === REFRESH_HOUR && fallback.getMinutes() < REFRESH_MINUTE)
+    ) {
+      fallback.setDate(fallback.getDate() - 1);
+    }
+    const y = fallback.getFullYear();
+    const m = String(fallback.getMonth() + 1).padStart(2, '0');
+    const d = String(fallback.getDate()).padStart(2, '0');
+    return `${y}-${m}-${d}`;
+  }
+}
+
+const DAILY_REFRESH_HISTORY_LIMIT = 20;
+
 const inventorySyncState: InventorySyncState = {
   lastRefreshedAt: new Date().toISOString(),
   nextScheduledRefreshAt: getNext1800UtcDate().toISOString(),
@@ -418,6 +478,17 @@ const inventorySyncState: InventorySyncState = {
     bundledSeedLoaded: false,
     bundledVersion: 0,
     checkedAt: '',
+  },
+  scheduleRule: {
+    enabled: true,
+    cronExpression: `${REFRESH_MINUTE} ${REFRESH_HOUR} * * *`,
+    hour: REFRESH_HOUR,
+    minute: REFRESH_MINUTE,
+    timeZone: REFRESH_TIMEZONE,
+    lastDailySlotKey: '',
+    lastStatus: 'idle',
+    lastError: null,
+    recentRuns: [],
   },
 };
 
@@ -715,12 +786,19 @@ function loadBundledDriveSeed() {
 
     if (manifest.lastRefreshedAt) {
       inventorySyncState.lastRefreshedAt = manifest.lastRefreshedAt;
+      const seedDate = new Date(manifest.lastRefreshedAt);
+      if (!Number.isNaN(seedDate.getTime())) {
+        inventorySyncState.scheduleRule.lastDailySlotKey = getLatestPassed1800SlotKey(
+          seedDate,
+          REFRESH_TIMEZONE
+        );
+      }
     }
     inventorySyncState.syncSummary.bundledSeedLoaded = true;
     inventorySyncState.syncSummary.bundledVersion = manifest.version || 1;
     inventorySyncState.syncSummary.checkedAt = manifest.lastRefreshedAt || new Date().toISOString();
     console.log(
-      `Loaded bundled Drive cache seed v${manifest.version || 1}: ${Object.keys(inventorySyncState.driveImages).length} images, ${Object.keys(parsedSpecSheetCache).length} specs`
+      `Loaded bundled Drive cache seed v${manifest.version || 1}: ${Object.keys(inventorySyncState.driveImages).length} images, ${Object.keys(parsedSpecSheetCache).length} specs (slot=${inventorySyncState.scheduleRule.lastDailySlotKey || 'none'})`
     );
   } catch (err) {
     console.error('Failed to load bundled Drive cache seed:', err);
@@ -733,6 +811,11 @@ function saveDriveManifestToDisk() {
     const payload = {
       savedAt: Date.now(),
       lastRefreshedAt: inventorySyncState.lastRefreshedAt,
+      lastReason: inventorySyncState.lastReason,
+      lastDailySlotKey: inventorySyncState.scheduleRule.lastDailySlotKey,
+      lastStatus: inventorySyncState.scheduleRule.lastStatus,
+      lastError: inventorySyncState.scheduleRule.lastError,
+      recentRuns: inventorySyncState.scheduleRule.recentRuns.slice(0, DAILY_REFRESH_HISTORY_LIMIT),
       driveImages: inventorySyncState.driveImages,
       driveImageDirectUrls: inventorySyncState.driveImageDirectUrls,
       driveImageFileIds: inventorySyncState.driveImageFileIds,
@@ -756,6 +839,11 @@ function loadDriveManifestFromDisk() {
     if (!fs.existsSync(DRIVE_MANIFEST_FILE)) return;
     const raw = JSON.parse(fs.readFileSync(DRIVE_MANIFEST_FILE, 'utf8')) as {
       lastRefreshedAt?: string;
+      lastReason?: RefreshReason;
+      lastDailySlotKey?: string;
+      lastStatus?: 'idle' | 'running' | 'success' | 'partial' | 'error';
+      lastError?: string | null;
+      recentRuns?: DailyRefreshRunRecord[];
       driveImages?: Record<string, string>;
       driveImageDirectUrls?: Record<string, string>;
       driveImageFileIds?: Record<string, string>;
@@ -813,6 +901,27 @@ function loadDriveManifestFromDisk() {
     }
     if (raw.lastRefreshedAt && raw.lastRefreshedAt > inventorySyncState.lastRefreshedAt) {
       inventorySyncState.lastRefreshedAt = raw.lastRefreshedAt;
+    }
+    if (
+      raw.lastDailySlotKey &&
+      raw.lastDailySlotKey > inventorySyncState.scheduleRule.lastDailySlotKey
+    ) {
+      inventorySyncState.scheduleRule.lastDailySlotKey = raw.lastDailySlotKey;
+    }
+    if (raw.lastReason) {
+      inventorySyncState.lastReason = raw.lastReason;
+    }
+    if (raw.lastStatus && raw.lastStatus !== 'running') {
+      inventorySyncState.scheduleRule.lastStatus = raw.lastStatus;
+    }
+    if (raw.lastError !== undefined) {
+      inventorySyncState.scheduleRule.lastError = raw.lastError;
+    }
+    if (Array.isArray(raw.recentRuns) && raw.recentRuns.length > 0) {
+      inventorySyncState.scheduleRule.recentRuns = raw.recentRuns.slice(
+        0,
+        DAILY_REFRESH_HISTORY_LIMIT
+      );
     }
   } catch {
     // Ignore corrupt disk cache
@@ -1223,10 +1332,12 @@ function mergeDriveAssets(result: {
     const prevFid = inventorySyncState.driveImageFileIds[modelId];
     const bundled = bundledImageByModelId.get(modelId);
     const hasBundled = Boolean(bundled && bundled.fileId === fid && fs.existsSync(bundled.filePath));
+    const runtimeHash = inventorySyncState.driveImageHashes[modelId];
+    const matchesBundledHash = Boolean(bundled && (!runtimeHash || runtimeHash === bundled.hash));
     if (prevFid === fid && (hasBundled || inventorySyncState.driveImages[modelId])) {
       imagesUnchanged.push(modelId);
-      // Keep fast static bundled URL when unchanged
-      if (hasBundled && bundled) {
+      // Keep fast static bundled URL ONLY when runtime cache has not superseded it with a newer hash
+      if (hasBundled && bundled && matchesBundledHash) {
         inventorySyncState.driveImages[modelId] = bundled.staticUrl;
       }
       continue;
@@ -1244,6 +1355,9 @@ function mergeDriveAssets(result: {
     const prevRef = driveSpecSheetMap[modelId];
     if (!prevRef || prevRef.sheetId !== ref.sheetId) {
       specsSheetChanged.push(modelId);
+      driveSpecSheetMap[modelId] = ref;
+      updated = true;
+    } else if (prevRef.title !== ref.title) {
       driveSpecSheetMap[modelId] = ref;
       updated = true;
     }
@@ -1319,10 +1433,12 @@ async function fetchDriveImageWithFallback(fileId: string, forceRefresh = false)
         setMemoryCachedImage(fileId, entry);
         writeDiskCachedImage(fileId, entry);
         // Update manifest pointer with versioned cache-buster ONLY when content actually changed
-        const bundledRef = bundledImageByFileId.get(fileId);
-        if (bundledRef) {
-          inventorySyncState.driveImageHashes[bundledRef.modelId] = hash;
-          inventorySyncState.driveImages[bundledRef.modelId] = `/api/drive-image/${encodeURIComponent(fileId)}?v=${hash.slice(0, 8)}`;
+        const ownerModelId =
+          bundledImageByFileId.get(fileId)?.modelId ||
+          Object.entries(inventorySyncState.driveImageFileIds).find(([, fid]) => fid === fileId)?.[0];
+        if (ownerModelId) {
+          inventorySyncState.driveImageHashes[ownerModelId] = hash;
+          inventorySyncState.driveImages[ownerModelId] = `/api/drive-image/${encodeURIComponent(fileId)}?v=${hash.slice(0, 8)}`;
           saveDriveManifestToDisk();
         }
         return entry;
@@ -1511,7 +1627,12 @@ async function fetchModelSpecSheetResilient(
   return task;
 }
 
-async function warmDriveAssetCaches(checkUpdates = false) {
+async function warmDriveAssetCaches(checkUpdates = false): Promise<{
+  imagesUpdated: number;
+  imagesUnchanged: number;
+  specsUpdated: number;
+  specsUnchanged: number;
+}> {
   let imagesUpdated = 0;
   let imagesUnchanged = 0;
   let specsUpdated = 0;
@@ -1532,9 +1653,9 @@ async function warmDriveAssetCaches(checkUpdates = false) {
       }
       const prevHash = inventorySyncState.driveImageHashes[modelId] || '';
       const entry = await fetchDriveImageWithFallback(fid, checkUpdates);
-      if (entry && prevHash && entry.hash !== prevHash) {
-        imagesUpdated++;
-      } else if (entry && !prevHash) {
+      if (entry && (!prevHash || entry.hash !== prevHash)) {
+        inventorySyncState.driveImageHashes[modelId] = entry.hash;
+        inventorySyncState.driveImages[modelId] = `/api/drive-image/${encodeURIComponent(fid)}?v=${entry.hash.slice(0, 8)}`;
         imagesUpdated++;
       } else {
         imagesUnchanged++;
@@ -1574,113 +1695,192 @@ async function warmDriveAssetCaches(checkUpdates = false) {
   if (imagesUpdated > 0 || specsUpdated > 0) {
     saveDriveManifestToDisk();
   }
+  return { imagesUpdated, imagesUnchanged, specsUpdated, specsUnchanged };
 }
 
-async function runServerInventoryRefresh(reason: 'startup' | 'daily_1800' | 'manual') {
+function recordRefreshRun(entry: DailyRefreshRunRecord) {
+  inventorySyncState.scheduleRule.recentRuns = [
+    entry,
+    ...inventorySyncState.scheduleRule.recentRuns,
+  ].slice(0, DAILY_REFRESH_HISTORY_LIMIT);
+}
+
+async function runServerInventoryRefresh(reason: RefreshReason, checkAllAssetHashes = false) {
   if (inFlightInventoryRefresh) {
     return inFlightInventoryRefresh;
   }
 
+  const startedAtMs = Date.now();
+  const startedAt = new Date(startedAtMs).toISOString();
+  const slotKey = getLatestPassed1800SlotKey(new Date(startedAtMs), REFRESH_TIMEZONE);
+  inventorySyncState.scheduleRule.lastStatus = 'running';
+  inventorySyncState.scheduleRule.lastError = null;
+
   inFlightInventoryRefresh = (async () => {
-    const csvUrl = process.env.INVENTORY_CSV_URL?.trim();
-    const sheetId = process.env.INVENTORY_SHEET_ID?.trim();
-    const sheetGid = process.env.INVENTORY_SHEET_GID?.trim();
-    const modelsCsvUrl = process.env.MODELS_CSV_URL?.trim() || '';
-    const availableVehiclesCsvUrl = process.env.INVENTORY_VEHICLES_CSV_URL?.trim() || '';
+    try {
+      const csvUrl = process.env.INVENTORY_CSV_URL?.trim();
+      const sheetId = process.env.INVENTORY_SHEET_ID?.trim();
+      const sheetGid = process.env.INVENTORY_SHEET_GID?.trim();
+      const modelsCsvUrl = process.env.MODELS_CSV_URL?.trim() || '';
+      const availableVehiclesCsvUrl = process.env.INVENTORY_VEHICLES_CSV_URL?.trim() || '';
 
-    const targetUrl =
-      csvUrl ||
-      (sheetId
-        ? `https://docs.google.com/spreadsheets/d/${encodeURIComponent(sheetId)}/export?format=csv${
-            sheetGid ? `&gid=${encodeURIComponent(sheetGid)}` : ''
-          }`
-        : '');
-    const keyFeaturesUrl = KEY_FEATURES_SHEET_ID
-      ? `https://docs.google.com/spreadsheets/d/${encodeURIComponent(KEY_FEATURES_SHEET_ID)}/export?format=csv`
-      : '';
+      const targetUrl =
+        csvUrl ||
+        (sheetId
+          ? `https://docs.google.com/spreadsheets/d/${encodeURIComponent(sheetId)}/export?format=csv${
+              sheetGid ? `&gid=${encodeURIComponent(sheetGid)}` : ''
+            }`
+          : '');
+      const keyFeaturesUrl = KEY_FEATURES_SHEET_ID
+        ? `https://docs.google.com/spreadsheets/d/${encodeURIComponent(KEY_FEATURES_SHEET_ID)}/export?format=csv`
+        : '';
 
-    const [csvResult, modelsCsvResult, keyFeaturesCsvResult, vehiclesCsvResult, driveAssetsResult] =
-      await Promise.all([
-        fetchOptionalCsv(targetUrl, 'External inventory CSV'),
-        fetchOptionalCsv(modelsCsvUrl, 'Models catalog CSV'),
-        KEY_FEATURES_SHEET_ID
-          ? fetchGoogleSheetCsvWithFallback(KEY_FEATURES_SHEET_ID, 'Key Features By ID sheet')
-          : Promise.resolve(null),
-        fetchOptionalCsv(availableVehiclesCsvUrl, 'Available vehicles CSV'),
-        resolvePublicDriveFolderAssets(),
-      ]);
+      const [csvResult, modelsCsvResult, keyFeaturesCsvResult, vehiclesCsvResult, driveAssetsResult] =
+        await Promise.all([
+          fetchOptionalCsv(targetUrl, 'External inventory CSV'),
+          fetchOptionalCsv(modelsCsvUrl, 'Models catalog CSV'),
+          KEY_FEATURES_SHEET_ID
+            ? fetchGoogleSheetCsvWithFallback(KEY_FEATURES_SHEET_ID, 'Key Features By ID sheet')
+            : Promise.resolve(null),
+          fetchOptionalCsv(availableVehiclesCsvUrl, 'Available vehicles CSV'),
+          resolvePublicDriveFolderAssets(),
+        ]);
 
-    let keyFeaturesUpdated = false;
-    if (csvResult !== null) {
-      inventorySyncState.csvText = csvResult;
-    }
-    if (modelsCsvResult !== null) {
-      inventorySyncState.modelsCsvText = modelsCsvResult;
-    }
-    if (keyFeaturesCsvResult !== null) {
-      const nextKfHash = sha1Hex(keyFeaturesCsvResult);
-      if (nextKfHash !== keyFeaturesContentHash) {
-        inventorySyncState.keyFeaturesCsvText = keyFeaturesCsvResult;
-        keyFeaturesContentHash = nextKfHash;
-        keyFeaturesUpdated = true;
+      let keyFeaturesUpdated = false;
+      if (csvResult !== null) {
+        inventorySyncState.csvText = csvResult;
       }
-    }
-
-    const mergeStats = mergeDriveAssets(driveAssetsResult);
-
-    if (vehiclesCsvResult !== null) {
-      const parsed = parseAvailableVehiclesCsv(vehiclesCsvResult, inventorySyncState.driveImages);
-      allAvailableVehicles = parsed;
-      const grouped: Record<string, AvailableVehicleRecord[]> = {};
-      for (const v of parsed) {
-        if (!grouped[v.modelId]) grouped[v.modelId] = [];
-        grouped[v.modelId].push(v);
+      if (modelsCsvResult !== null) {
+        inventorySyncState.modelsCsvText = modelsCsvResult;
       }
-      availableVehiclesByModelId = grouped;
-      inventorySyncState.availableVehiclesCount = parsed.length;
-    }
-
-    inventorySyncState.hasExternalSource = Boolean(
-      targetUrl || modelsCsvUrl || availableVehiclesCsvUrl || keyFeaturesUrl
-    );
-    inventorySyncState.lastRefreshedAt = new Date().toISOString();
-    inventorySyncState.nextScheduledRefreshAt = getNext1800UtcDate().toISOString();
-    inventorySyncState.lastReason = reason;
-    inventorySyncState.syncSummary = {
-      ...inventorySyncState.syncSummary,
-      imagesUpdated: mergeStats.imagesChanged.length,
-      imagesUnchanged: mergeStats.imagesUnchanged.length,
-      keyFeaturesUpdated,
-      checkedAt: inventorySyncState.lastRefreshedAt,
-    };
-
-    if (
-      keyFeaturesUpdated ||
-      mergeStats.imagesChanged.length > 0 ||
-      mergeStats.specsSheetChanged.length > 0 ||
-      csvResult !== null ||
-      modelsCsvResult !== null
-    ) {
-      saveDriveManifestToDisk();
-    }
-
-    // Conditionally fetch only newly changed image files and spec sheets
-    if (mergeStats.imagesChanged.length > 0) {
-      await mapWithConcurrency(mergeStats.imagesChanged, 4, async (modelId) => {
-        const fid = inventorySyncState.driveImageFileIds[modelId];
-        if (!fid) return;
-        const entry = await fetchDriveImageWithFallback(fid, true);
-        if (entry) {
-          inventorySyncState.driveImageHashes[modelId] = entry.hash;
-          inventorySyncState.driveImages[modelId] = `/api/drive-image/${encodeURIComponent(fid)}?v=${entry.hash.slice(0, 8)}`;
+      if (keyFeaturesCsvResult !== null) {
+        const nextKfHash = sha1Hex(keyFeaturesCsvResult);
+        if (nextKfHash !== keyFeaturesContentHash) {
+          inventorySyncState.keyFeaturesCsvText = keyFeaturesCsvResult;
+          keyFeaturesContentHash = nextKfHash;
+          keyFeaturesUpdated = true;
         }
+      }
+
+      const driveFoldersCount = Object.keys(driveAssetsResult.fileIds).length;
+      const mergeStats = mergeDriveAssets(driveAssetsResult);
+
+      if (vehiclesCsvResult !== null) {
+        const parsed = parseAvailableVehiclesCsv(vehiclesCsvResult, inventorySyncState.driveImages);
+        allAvailableVehicles = parsed;
+        const grouped: Record<string, AvailableVehicleRecord[]> = {};
+        for (const v of parsed) {
+          if (!grouped[v.modelId]) grouped[v.modelId] = [];
+          grouped[v.modelId].push(v);
+        }
+        availableVehiclesByModelId = grouped;
+        inventorySyncState.availableVehiclesCount = parsed.length;
+      }
+
+      let imagesUpdated = mergeStats.imagesChanged.length;
+      let imagesUnchanged = mergeStats.imagesUnchanged.length;
+      let specsUpdated = 0;
+      let specsUnchanged = Object.keys(driveSpecSheetMap).length;
+
+      if (checkAllAssetHashes) {
+        const assetStats = await warmDriveAssetCaches(true);
+        imagesUpdated = assetStats.imagesUpdated;
+        imagesUnchanged = assetStats.imagesUnchanged;
+        specsUpdated = assetStats.specsUpdated;
+        specsUnchanged = assetStats.specsUnchanged;
+      } else {
+        // Lightweight scan: fetch only newly added/replaced fileIds and sheetIds
+        if (mergeStats.imagesChanged.length > 0) {
+          await mapWithConcurrency(mergeStats.imagesChanged, 4, async (modelId) => {
+            const fid = inventorySyncState.driveImageFileIds[modelId];
+            if (!fid) return;
+            const entry = await fetchDriveImageWithFallback(fid, true);
+            if (entry) {
+              inventorySyncState.driveImageHashes[modelId] = entry.hash;
+              inventorySyncState.driveImages[modelId] = `/api/drive-image/${encodeURIComponent(fid)}?v=${entry.hash.slice(0, 8)}`;
+            }
+          });
+        }
+        if (mergeStats.specsSheetChanged.length > 0) {
+          await mapWithConcurrency(mergeStats.specsSheetChanged, 4, async (modelId) => {
+            const res = await fetchModelSpecSheetResilient(modelId, true);
+            if (res?.updated) specsUpdated++;
+          });
+          specsUnchanged = Math.max(0, Object.keys(driveSpecSheetMap).length - specsUpdated);
+        }
+      }
+
+      const finishedAtMs = Date.now();
+      const finishedAt = new Date(finishedAtMs).toISOString();
+      const status: 'success' | 'partial' = driveFoldersCount > 0 ? 'success' : 'partial';
+
+      inventorySyncState.hasExternalSource = Boolean(
+        targetUrl || modelsCsvUrl || availableVehiclesCsvUrl || keyFeaturesUrl
+      );
+      inventorySyncState.lastRefreshedAt = finishedAt;
+      inventorySyncState.nextScheduledRefreshAt = getNext1800UtcDate().toISOString();
+      inventorySyncState.lastReason = reason;
+      inventorySyncState.syncSummary = {
+        ...inventorySyncState.syncSummary,
+        imagesUpdated,
+        imagesUnchanged,
+        specsUpdated,
+        specsUnchanged,
+        keyFeaturesUpdated,
+        checkedAt: finishedAt,
+      };
+      inventorySyncState.scheduleRule.lastStatus = status;
+      inventorySyncState.scheduleRule.lastError = null;
+      if (
+        status === 'success' &&
+        (reason === 'daily_1800' || reason === 'catchup_1800' || reason === 'cron' || checkAllAssetHashes)
+      ) {
+        inventorySyncState.scheduleRule.lastDailySlotKey = slotKey;
+      }
+
+      recordRefreshRun({
+        startedAt,
+        finishedAt,
+        durationMs: finishedAtMs - startedAtMs,
+        reason,
+        slotKey,
+        status,
+        imagesUpdated,
+        imagesUnchanged,
+        specsUpdated,
+        specsUnchanged,
+        keyFeaturesUpdated,
+        driveFoldersCount,
       });
       saveDriveManifestToDisk();
-    }
-    if (mergeStats.specsSheetChanged.length > 0) {
-      await mapWithConcurrency(mergeStats.specsSheetChanged, 4, async (modelId) => {
-        await fetchModelSpecSheetResilient(modelId, true);
+
+      console.log(
+        `[Drive Sync:${reason}] status=${status} slot=${slotKey} folders=${driveFoldersCount} images(updated=${imagesUpdated}, unchanged=${imagesUnchanged}) specs(updated=${specsUpdated}, unchanged=${specsUnchanged}) keyFeaturesUpdated=${keyFeaturesUpdated} (${finishedAtMs - startedAtMs}ms)`
+      );
+    } catch (err) {
+      const finishedAtMs = Date.now();
+      const finishedAt = new Date(finishedAtMs).toISOString();
+      const message = err instanceof Error ? err.message : 'Unknown sync error';
+      inventorySyncState.scheduleRule.lastStatus = 'error';
+      inventorySyncState.scheduleRule.lastError = message;
+      inventorySyncState.nextScheduledRefreshAt = getNext1800UtcDate().toISOString();
+      recordRefreshRun({
+        startedAt,
+        finishedAt,
+        durationMs: finishedAtMs - startedAtMs,
+        reason,
+        slotKey,
+        status: 'error',
+        imagesUpdated: 0,
+        imagesUnchanged: 0,
+        specsUpdated: 0,
+        specsUnchanged: 0,
+        keyFeaturesUpdated: false,
+        driveFoldersCount: 0,
+        error: message,
       });
+      saveDriveManifestToDisk();
+      console.error(`[Drive Sync:${reason}] failed:`, err);
     }
   })().finally(() => {
     inFlightInventoryRefresh = null;
@@ -1690,6 +1890,7 @@ async function runServerInventoryRefresh(reason: 'startup' | 'daily_1800' | 'man
 }
 
 let dailyTimer: ReturnType<typeof setTimeout> | null = null;
+let dailyWatchdogTimer: ReturnType<typeof setInterval> | null = null;
 
 function scheduleNextDaily1800Refresh() {
   if (dailyTimer) {
@@ -1701,11 +1902,41 @@ function scheduleNextDaily1800Refresh() {
   inventorySyncState.nextScheduledRefreshAt = nextRun.toISOString();
   const delayMs = Math.max(1000, nextRun.getTime() - now.getTime());
 
+  console.log(
+    `[Daily 18:00 Rule] Next scheduled refresh at ${nextRun.toISOString()} (${REFRESH_TIMEZONE} 18:00:00, in ${Math.round(delayMs / 60000)}m)`
+  );
+
   dailyTimer = setTimeout(async () => {
-    await runServerInventoryRefresh('daily_1800');
-    await warmDriveAssetCaches(true);
-    scheduleNextDaily1800Refresh();
+    try {
+      await runServerInventoryRefresh('daily_1800', true);
+    } finally {
+      scheduleNextDaily1800Refresh();
+    }
   }, delayMs);
+}
+
+function startDaily1800Watchdog() {
+  if (dailyWatchdogTimer) {
+    clearInterval(dailyWatchdogTimer);
+    dailyWatchdogTimer = null;
+  }
+  // Safety net: every 60s check whether a scheduled 18:00 slot was missed (e.g. sleep/clock drift)
+  dailyWatchdogTimer = setInterval(() => {
+    if (inFlightInventoryRefresh) return;
+    const passedSlot = getLatestPassed1800SlotKey(new Date(), REFRESH_TIMEZONE);
+    if (
+      inventorySyncState.scheduleRule.lastDailySlotKey &&
+      inventorySyncState.scheduleRule.lastDailySlotKey < passedSlot
+    ) {
+      console.log(
+        `[Daily 18:00 Watchdog] Missed slot ${passedSlot} (last=${inventorySyncState.scheduleRule.lastDailySlotKey}) — running catch-up sync.`
+      );
+      void runServerInventoryRefresh('catchup_1800', true).then(() => {
+        scheduleNextDaily1800Refresh();
+      });
+    }
+  }, 60_000);
+  dailyWatchdogTimer.unref?.();
 }
 
 async function startServer() {
@@ -1719,6 +1950,7 @@ async function startServer() {
   loadBundledDriveSeed();
   loadDriveManifestFromDisk();
   scheduleNextDaily1800Refresh();
+  startDaily1800Watchdog();
 
   app.get('/api/health', (_req, res) => {
     res.json({
@@ -1728,8 +1960,46 @@ async function startServer() {
       specSheetsCount: inventorySyncState.specSheetIds.length,
       bundledSeedLoaded: inventorySyncState.syncSummary.bundledSeedLoaded,
       bundledVersion: inventorySyncState.syncSummary.bundledVersion,
+      nextScheduledRefreshAt: inventorySyncState.nextScheduledRefreshAt,
+      scheduleRule: {
+        enabled: inventorySyncState.scheduleRule.enabled,
+        cronExpression: inventorySyncState.scheduleRule.cronExpression,
+        timeZone: inventorySyncState.scheduleRule.timeZone,
+        lastDailySlotKey: inventorySyncState.scheduleRule.lastDailySlotKey,
+        lastStatus: inventorySyncState.scheduleRule.lastStatus,
+      },
       syncSummary: inventorySyncState.syncSummary,
       timestamp: new Date().toISOString(),
+    });
+  });
+
+  app.get('/api/inventory/schedule', (_req, res) => {
+    res.setHeader('Cache-Control', 'no-store');
+    const currentPassedSlotKey = getLatestPassed1800SlotKey(new Date(), REFRESH_TIMEZONE);
+    res.json({
+      ok: true,
+      enabled: inventorySyncState.scheduleRule.enabled,
+      cronExpression: inventorySyncState.scheduleRule.cronExpression,
+      hour: REFRESH_HOUR,
+      minute: REFRESH_MINUTE,
+      timeZone: REFRESH_TIMEZONE,
+      currentPassedSlotKey,
+      lastDailySlotKey: inventorySyncState.scheduleRule.lastDailySlotKey,
+      lastRefreshedAt: inventorySyncState.lastRefreshedAt,
+      nextScheduledRefreshAt: inventorySyncState.nextScheduledRefreshAt,
+      lastReason: inventorySyncState.lastReason,
+      lastStatus: inventorySyncState.scheduleRule.lastStatus,
+      lastError: inventorySyncState.scheduleRule.lastError,
+      isRunning: Boolean(inFlightInventoryRefresh),
+      totals: {
+        driveImages: Object.keys(inventorySyncState.driveImages).length,
+        specSheets: inventorySyncState.specSheetIds.length,
+        keyFeaturesRows: inventorySyncState.keyFeaturesCsvText
+          ? Math.max(0, parseServerCsvMatrix(inventorySyncState.keyFeaturesCsvText).length - 1)
+          : 0,
+      },
+      syncSummary: inventorySyncState.syncSummary,
+      recentRuns: inventorySyncState.scheduleRule.recentRuns,
     });
   });
 
@@ -1738,11 +2008,31 @@ async function startServer() {
     res.json(inventorySyncState);
   });
 
-  app.post('/api/inventory/refresh', async (_req, res) => {
+  app.post('/api/inventory/refresh', async (req, res) => {
     try {
-      await runServerInventoryRefresh('manual');
-      // Check image/spec hashes in background and update cache only when upstream content changed
-      void warmDriveAssetCaches(true);
+      const isCronTrigger =
+        req.query.reason === 'cron' || req.headers['x-cron-trigger'] === '1';
+      const fullMode = req.query.mode === 'full' || isCronTrigger;
+      const cronSecret = process.env.CRON_SECRET?.trim();
+      if (isCronTrigger && cronSecret) {
+        const authHeader = req.headers.authorization || '';
+        const providedSecret =
+          (typeof req.headers['x-cron-secret'] === 'string'
+            ? req.headers['x-cron-secret'].trim()
+            : '') ||
+          (authHeader.startsWith('Bearer ') ? authHeader.slice(7).trim() : '');
+        if (!providedSecret || providedSecret !== cronSecret) {
+          res.status(401).json({ ok: false, error: 'Unauthorized cron trigger.' });
+          return;
+        }
+      }
+
+      const reason: RefreshReason = isCronTrigger ? 'cron' : 'manual';
+      await runServerInventoryRefresh(reason, fullMode);
+      if (!fullMode) {
+        // Trigger background full hash verification for in-place Drive file replacements
+        void warmDriveAssetCaches(true);
+      }
       res.setHeader('Cache-Control', 'no-store');
       res.json(inventorySyncState);
     } catch (err) {
@@ -1949,9 +2239,14 @@ async function startServer() {
   const PORT = Number(process.env.PORT || 3000);
   app.listen(PORT, '0.0.0.0', () => {
     console.log(`JECA AUTO server running on http://0.0.0.0:${PORT}`);
-    // Run startup Drive sync & asset warmup in background so cold starts never block health checks
-    void runServerInventoryRefresh('startup')
-      .then(() => warmDriveAssetCaches())
+    const passedSlot = getLatestPassed1800SlotKey(new Date(), REFRESH_TIMEZONE);
+    const missedDailySlot =
+      !inventorySyncState.scheduleRule.lastDailySlotKey ||
+      inventorySyncState.scheduleRule.lastDailySlotKey < passedSlot;
+    // Catch up immediately if the latest 18:00 window was missed; otherwise run lightweight folder scan
+    const startupReason: RefreshReason = missedDailySlot ? 'catchup_1800' : 'startup';
+    void runServerInventoryRefresh(startupReason, missedDailySlot)
+      .then(() => (missedDailySlot ? undefined : warmDriveAssetCaches(false)))
       .catch((err) => console.error('Startup background Drive sync error:', err));
   });
 }

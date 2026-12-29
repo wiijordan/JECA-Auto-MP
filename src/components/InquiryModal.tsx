@@ -41,7 +41,7 @@ export function InquiryModal({ isOpen, context, onClose, copy }: InquiryModalPro
     const body = encodeURIComponent(
       `Nombre: ${name}\nEmpresa: ${company}\nPaís: ${country}\nCorreo: ${email}\nWhatsApp: ${whatsapp}\nInterés: ${subject}\nNotas: ${notes}`
     );
-    return `mailto:jerryyang@jecaauto.com?subject=${mailSubject}&body=${body}`;
+    return `mailto:General@jecaauto.com?subject=${mailSubject}&body=${body}`;
   };
 
   return (

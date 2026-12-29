@@ -198,7 +198,7 @@ export function PreOrderModal({
         `Total Estimated Post-Clearance (${payload.country}): $${totals.landedUsd.toLocaleString()} USD`,
       ];
       const text = summaryLines.join('\n');
-      const mailtoUrl = `mailto:jerryyang@jecaauto.com?subject=${encodeURIComponent(
+      const mailtoUrl = `mailto:General@jecaauto.com?subject=${encodeURIComponent(
         subject
       )}&body=${encodeURIComponent(text)}`;
 
@@ -206,7 +206,7 @@ export function PreOrderModal({
         ok: true,
         orderId: `JECA-${new Date().toISOString().slice(0, 10).replace(/-/g, '')}`,
         deliveredViaServer: false,
-        recipientEmail: 'jerryyang@jecaauto.com',
+        recipientEmail: 'General@jecaauto.com',
         mailtoUrl,
         emailBodyText: text,
       });
@@ -537,7 +537,7 @@ export function PreOrderModal({
 
               <div className="pt-3 border-t border-zinc-800 flex flex-col sm:flex-row items-stretch sm:items-center justify-between gap-3">
                 <span className="text-xs font-mono text-zinc-400">
-                  → jerryyang@jecaauto.com
+                  → General@jecaauto.com
                 </span>
                 <div className="flex items-center justify-end gap-3">
                   <button

@@ -1,14 +1,14 @@
 {
-  "version": 2,
-  "savedAt": 1798458377955,
-  "lastRefreshedAt": "2026-12-28T11:46:17.955Z",
+  "version": 3,
+  "savedAt": 1798538526391,
+  "lastRefreshedAt": "2026-12-29T10:02:06.391Z",
   "rootFolderId": "18JvRZYeKeyPEsyMr7MUqNhdst9aS4FoF",
   "keyFeaturesSheetId": "1GTFzN7M4OMPAYlJG0lKuDZyWkfNpyP2k8Knn84IPYYQ",
-  "keyFeaturesHash": "464f012112ff424c06c864ab23afb43490135c62",
+  "keyFeaturesHash": "b0363303e279579746527a925d8197cfdb1d504e",
   "images": {
     "2027BYD01": {
       "modelId": "2027BYD01",
-      "fileId": "1jDixRgijTYUPF0w8ZduUSmkO17TFRM5K",
+      "fileId": "1eRH-B6nnTbB-VO3_j4H-6afJTLb-vycH",
       "fileName": "2027BYD01_front_showcase.png",
       "ext": "jpg",
       "contentType": "image/jpeg",
@@ -20,7 +20,7 @@
     },
     "2027BMW02": {
       "modelId": "2027BMW02",
-      "fileId": "1KtObEhsQ45lZqqfIvspu_zU6MdpdN8-f",
+      "fileId": "1aUmdSzKj-1fjRWj4JL-NRgLzEkT755Lt",
       "fileName": "2027BMW02_front_showcase.jpg",
       "ext": "jpg",
       "contentType": "image/jpeg",
@@ -32,7 +32,7 @@
     },
     "2027BMW04": {
       "modelId": "2027BMW04",
-      "fileId": "1MBngj07VmSwRdCdzVA0-BZ98E4zP2pEW",
+      "fileId": "1KuxaNprPmqsv-YjT5RmkIvaLyVrUqhL3",
       "fileName": "2027BMW04_front_showcase.png",
       "ext": "jpg",
       "contentType": "image/jpeg",
@@ -44,7 +44,7 @@
     },
     "2027BMW01": {
       "modelId": "2027BMW01",
-      "fileId": "1iuBbmfWu1RzP_F5tqZRmBZHiaaHCFh84",
+      "fileId": "1dcoJmbKqYNGceKS4i4HBvD62iGPLp3kB",
       "fileName": "2027BMW01_front_showcase.png",
       "ext": "jpg",
       "contentType": "image/jpeg",
@@ -56,19 +56,19 @@
     },
     "2027BMW03": {
       "modelId": "2027BMW03",
-      "fileId": "1o3ZcY-h43_cjy8Eq1g-oXcPyhrjvUAEL",
+      "fileId": "1L3Kb7TnHOZ7KA2xd4ZDexjpNtUtEX9MH",
       "fileName": "2027BMW03_front_showcase.jpg",
       "ext": "jpg",
       "contentType": "image/jpeg",
-      "hash": "25b8a3408fe23c5b5c9ad555f035d6ae5f263a39",
-      "size": 203298,
+      "hash": "905d95d6c974ee23cf968ef1353007112b9d5543",
+      "size": 203303,
       "staticUrl": "/drive-cache/images/2027BMW03.jpg",
-      "directFallbackUrl": "https://drive.google.com/thumbnail?id=1o3ZcY-h43_cjy8Eq1g-oXcPyhrjvUAEL&sz=w1000",
-      "updatedAt": "2026-12-28T11:46:19.953Z"
+      "directFallbackUrl": "https://drive.google.com/thumbnail?id=1L3Kb7TnHOZ7KA2xd4ZDexjpNtUtEX9MH&sz=w1000",
+      "updatedAt": "2026-12-29T10:02:07.847Z"
     },
     "2027BYD02": {
       "modelId": "2027BYD02",
-      "fileId": "1tvx_CEpKuucMleqFi8a7nDlnoIkdNhNZ",
+      "fileId": "1nh_0t4o2VEG_3LWGIpdaDWfQFe_CTETm",
       "fileName": "2027BYD02_front_showcase.jpg",
       "ext": "jpg",
       "contentType": "image/jpeg",
@@ -80,7 +80,7 @@
     },
     "2027CHERY02": {
       "modelId": "2027CHERY02",
-      "fileId": "1UyyrquQjkaNNB8Wj3g7lZZbe0X9yl2Dv",
+      "fileId": "1gi8IL0Psq6-kPw7AQhkvKg-zgin-6ulf",
       "fileName": "2027CHERY02_front_showcase.jpg",
       "ext": "jpg",
       "contentType": "image/jpeg",
@@ -92,7 +92,7 @@
     },
     "2027BYD03": {
       "modelId": "2027BYD03",
-      "fileId": "1EwgjbKQxacupyJwigbLl6XVARz_y7JVu",
+      "fileId": "1CO8pMeqQY_-hoVf1u4vNgk0O6eMFStoc",
       "fileName": "2027BYD03_front_showcase.png",
       "ext": "jpg",
       "contentType": "image/jpeg",
@@ -104,7 +104,7 @@
     },
     "2027CHERY01": {
       "modelId": "2027CHERY01",
-      "fileId": "1gwVHNw8fUNQ_wdqiOG99WHdiKR2KTVC_",
+      "fileId": "1MN4UI1jKopV9Lz4OuRv2YpwIfLHoiYLQ",
       "fileName": "2027CHERY01_front_showcase.jpg",
       "ext": "jpg",
       "contentType": "image/jpeg",
@@ -116,7 +116,7 @@
     },
     "2027CHERY04": {
       "modelId": "2027CHERY04",
-      "fileId": "1sHzA-8KHOQxzdSEpiWNer-9aFoc_GmqW",
+      "fileId": "1JgyuwU8qY_2jk9qWG8acq9-jpvqf8kjw",
       "fileName": "2027CHERY04_front_showcase.jpg",
       "ext": "jpg",
       "contentType": "image/jpeg",
@@ -128,7 +128,7 @@
     },
     "2027CHERY03": {
       "modelId": "2027CHERY03",
-      "fileId": "1mhGkXR68om30AaObq0tu0R-Md35wqykv",
+      "fileId": "1Rw2Mwi2vevJ0Xc3rSKzQAd0vwibvNVx8",
       "fileName": "2027CHERY03_front_showcase.jpg",
       "ext": "jpg",
       "contentType": "image/jpeg",
@@ -140,7 +140,7 @@
     },
     "2027CHERY05": {
       "modelId": "2027CHERY05",
-      "fileId": "1fBq--1EVaBBB6QAdWss5cWZI7IRSsHQX",
+      "fileId": "1AR2U-0GyIqspe7eMJYHrwMA5xRMSTgDq",
       "fileName": "2027CHERY05_front_showcase.jpg",
       "ext": "jpg",
       "contentType": "image/jpeg",
@@ -152,7 +152,7 @@
     },
     "2027HYUNDA01": {
       "modelId": "2027HYUNDA01",
-      "fileId": "18x-u1jHC--lojDYkj3kXr6-s8Mtns8d6",
+      "fileId": "14aInrAXhFSoE1MnVS54ltSi3qKb0JTK4",
       "fileName": "2027HYUNDA01_front_showcase.jpg",
       "ext": "jpg",
       "contentType": "image/jpeg",
@@ -164,7 +164,7 @@
     },
     "2027HYUNDA02": {
       "modelId": "2027HYUNDA02",
-      "fileId": "10p3S3EeQd_1bfAajhvcDofs7ajWBDYsS",
+      "fileId": "1e82jNRK1idKDdIpJerz-PKiuZQ6FthOC",
       "fileName": "2027HYUNDA02_front_showcase.jpg",
       "ext": "jpg",
       "contentType": "image/jpeg",
@@ -176,7 +176,7 @@
     },
     "2027HYUNDA03": {
       "modelId": "2027HYUNDA03",
-      "fileId": "170af3ilPSdYkWmAdqKvwzzNipFxjo6Zx",
+      "fileId": "1eU2VNCDgkcGzsfU2cqRrGSGoltNIf6us",
       "fileName": "2027HYUNDA03_front_showcase.jpg",
       "ext": "jpg",
       "contentType": "image/jpeg",
@@ -188,7 +188,7 @@
     },
     "2027HYUNDA04": {
       "modelId": "2027HYUNDA04",
-      "fileId": "1TaPjMG1D6WYOMrjrEdWlsv8pBlfXOrmG",
+      "fileId": "1c6kA2yPIz2HBdHIJlZUy2FKzTlGl42S7",
       "fileName": "2027HYUNDA04_front_showcase.jpg",
       "ext": "jpg",
       "contentType": "image/jpeg",
@@ -200,7 +200,7 @@
     },
     "2027KIA01": {
       "modelId": "2027KIA01",
-      "fileId": "1dY8KZJeKm98rgHO0gznU1bby9z6QHr3W",
+      "fileId": "1yUwrjdk1VcqueXidjT2BO28bOXpu9BYc",
       "fileName": "2027KIA01_front_showcase.jpg",
       "ext": "jpg",
       "contentType": "image/jpeg",
@@ -212,7 +212,7 @@
     },
     "2027NISSAN01": {
       "modelId": "2027NISSAN01",
-      "fileId": "1-sgqfE8jMVO1vvIZHE6T17uI-wF_RxyW",
+      "fileId": "15NgXiMAvbTB7ryBkLQk0H_mD5wX6pWpX",
       "fileName": "2027NISSAN01_front_showcase.png",
       "ext": "jpg",
       "contentType": "image/jpeg",
@@ -224,7 +224,7 @@
     },
     "2027NISSAN02": {
       "modelId": "2027NISSAN02",
-      "fileId": "1ajNgOJdE3wVYbQ9dR4Q373jmY4uFZyJy",
+      "fileId": "1AlPRFrfU4Hna5MFIK5VxLU4XZVqNazzp",
       "fileName": "2027NISSAN02_front_showcase.jpg",
       "ext": "jpg",
       "contentType": "image/jpeg",
@@ -236,7 +236,7 @@
     },
     "2027NISSAN04": {
       "modelId": "2027NISSAN04",
-      "fileId": "107TSxpPSfj4gcV71hI0hQpPvV7ZmAtbU",
+      "fileId": "1zX143xW4ZfbTGgw48tiKOflazlAvwTfn",
       "fileName": "2027NISSAN04_front_showcase.jpg",
       "ext": "jpg",
       "contentType": "image/jpeg",
@@ -248,7 +248,7 @@
     },
     "2027TOYOTA02": {
       "modelId": "2027TOYOTA02",
-      "fileId": "1BbqzyqvekaKDQnYPbie-Bjdtet2FpdLn",
+      "fileId": "1jRfNQfNdtQk-782V-7pTdgLBkZ7Vo5Eg",
       "fileName": "2027TOYOTA02_front_showcase.jpg",
       "ext": "jpg",
       "contentType": "image/jpeg",
@@ -260,7 +260,7 @@
     },
     "2027TOYOTA01": {
       "modelId": "2027TOYOTA01",
-      "fileId": "1D-PDmV8SVKZiNcrm6sygjUZ-oz-yFbJF",
+      "fileId": "16tK_7VGW41TxyMPC6h3Pnli2ft7MOFEr",
       "fileName": "2027TOYOTA01_front_showcase.jpg",
       "ext": "jpg",
       "contentType": "image/jpeg",
@@ -272,7 +272,7 @@
     },
     "2027NISSAN03": {
       "modelId": "2027NISSAN03",
-      "fileId": "1BcNWOxGuO_9gHTCs9yf38ij6xt97mSOo",
+      "fileId": "1LquTnbCBLexRslcSsN6-NJ0zrUkux9ok",
       "fileName": "2027NISSAN03_front_showcase.jpg",
       "ext": "jpg",
       "contentType": "image/jpeg",
@@ -284,7 +284,7 @@
     },
     "2027TOYOTA03": {
       "modelId": "2027TOYOTA03",
-      "fileId": "1uqdUhlnouYK4NyAh9wOlwpnea4YY8UrB",
+      "fileId": "1qBqgOqfRloB_ljFXw7wGhoPy_Vp7X8Nj",
       "fileName": "2027TOYOTA03_front_showcase.png",
       "ext": "jpg",
       "contentType": "image/jpeg",
@@ -296,7 +296,7 @@
     },
     "2027TOYOTA05": {
       "modelId": "2027TOYOTA05",
-      "fileId": "18MRQCiNRSOJu1-cENPJQ_fw4iDkl2k4g",
+      "fileId": "1kp2D9iMNhlgyQX4d75z0nA5ngw8N_imu",
       "fileName": "2027TOYOTA05_front_showcase.jpg",
       "ext": "jpg",
       "contentType": "image/jpeg",
@@ -308,7 +308,7 @@
     },
     "2027TOYOTA04": {
       "modelId": "2027TOYOTA04",
-      "fileId": "1eQD3YY1ApEQir5IgNyi8myWpMGXeZ5hu",
+      "fileId": "1M6MIRA03GNQKVNDalM1WYd9nhBPO3fFs",
       "fileName": "2027TOYOTA04_front_showcase.jpg",
       "ext": "jpg",
       "contentType": "image/jpeg",
@@ -320,7 +320,7 @@
     },
     "2027TOYOTA06": {
       "modelId": "2027TOYOTA06",
-      "fileId": "1HYYc7SfBbeNTbjIm6Edb_x7F9j5ZDO54",
+      "fileId": "1JrJWiI7DZwqxtu7rjfrT2f3qNCMfhHdP",
       "fileName": "2027TOYOTA06_front_showcase.jpg",
       "ext": "jpg",
       "contentType": "image/jpeg",
@@ -332,7 +332,7 @@
     },
     "2027TOYOTA07": {
       "modelId": "2027TOYOTA07",
-      "fileId": "1p3r323vMCVxMvsm2rWCwHPF7FiFP-ogv",
+      "fileId": "1EzWcCBq17vvZiOvqevuUr9yhtwUsj4vf",
       "fileName": "2027TOYOTA07_front_showcase.jpg",
       "ext": "jpg",
       "contentType": "image/jpeg",
@@ -344,7 +344,7 @@
     },
     "2027TOYOTA08": {
       "modelId": "2027TOYOTA08",
-      "fileId": "1WIYlseXX9MmNoAZT3yKmmdnVt_5Sh5ap",
+      "fileId": "1wm8Nm-Gjyxx-_2EIuu4Gr8eNpY7mJuE6",
       "fileName": "2027TOYOTA08_front_showcase.jpg",
       "ext": "jpg",
       "contentType": "image/jpeg",
@@ -353,6 +353,78 @@
       "staticUrl": "/drive-cache/images/2027TOYOTA08.jpg",
       "directFallbackUrl": "https://drive.google.com/thumbnail?id=1OxgHMbnpfqc-e_NXAwWA26t-VZZQ1TZY&sz=w1000",
       "updatedAt": "2026-12-28T11:12:41.930Z"
+    },
+    "2027AUTO01": {
+      "modelId": "2027AUTO01",
+      "fileId": "1OiJ8McP2zGR6itQH5550ndo1E7AwANmw",
+      "fileName": "2027AUTO01_front_showcase.jpg",
+      "ext": "jpg",
+      "contentType": "image/jpeg",
+      "hash": "741b8a4cb0ca7393324341b1bb4defcad7612338",
+      "size": 213260,
+      "staticUrl": "/drive-cache/images/2027AUTO01.jpg",
+      "directFallbackUrl": "https://drive.google.com/thumbnail?id=1OiJ8McP2zGR6itQH5550ndo1E7AwANmw&sz=w1000",
+      "updatedAt": "2026-12-29T10:02:07.904Z"
+    },
+    "2027BYD04": {
+      "modelId": "2027BYD04",
+      "fileId": "1a8pugvXlYoi2g92-EB_8PDmSS9PgptD6",
+      "fileName": "2027BYD04_front_showcase.jpg",
+      "ext": "jpg",
+      "contentType": "image/jpeg",
+      "hash": "e6eafd5ee19b98ec1a8201278a32543821e39206",
+      "size": 153044,
+      "staticUrl": "/drive-cache/images/2027BYD04.jpg",
+      "directFallbackUrl": "https://drive.google.com/thumbnail?id=1a8pugvXlYoi2g92-EB_8PDmSS9PgptD6&sz=w1000",
+      "updatedAt": "2026-12-29T10:02:08.857Z"
+    },
+    "2027BYD05": {
+      "modelId": "2027BYD05",
+      "fileId": "1sfX-7zSeXo8lNpu1PpDi_GnkKV6xHsge",
+      "fileName": "2027BYD05_front_showcase.jpg",
+      "ext": "jpg",
+      "contentType": "image/jpeg",
+      "hash": "a1297c84fbb924cb7c095be5d74de786e730403a",
+      "size": 174347,
+      "staticUrl": "/drive-cache/images/2027BYD05.jpg",
+      "directFallbackUrl": "https://drive.google.com/thumbnail?id=1sfX-7zSeXo8lNpu1PpDi_GnkKV6xHsge&sz=w1000",
+      "updatedAt": "2026-12-29T10:02:08.933Z"
+    },
+    "2027CHERY06": {
+      "modelId": "2027CHERY06",
+      "fileId": "15zHfu72rDIXNAgtHzOw_DEbqTBHqNVgl",
+      "fileName": "2027CHERY06_front_showcase.jpg",
+      "ext": "jpg",
+      "contentType": "image/jpeg",
+      "hash": "29128bdb9a9fb4c712443bd47fb1a2212ab5737f",
+      "size": 241912,
+      "staticUrl": "/drive-cache/images/2027CHERY06.jpg",
+      "directFallbackUrl": "https://drive.google.com/thumbnail?id=15zHfu72rDIXNAgtHzOw_DEbqTBHqNVgl&sz=w1000",
+      "updatedAt": "2026-12-29T10:02:10.877Z"
+    },
+    "2027TOYOTA10": {
+      "modelId": "2027TOYOTA10",
+      "fileId": "1IKB-23Gt8bnxIE046XYfShcUZoOteh_7",
+      "fileName": "2027TOYOTA10_front_showcase.jpg",
+      "ext": "jpg",
+      "contentType": "image/jpeg",
+      "hash": "f334cb4d5ec3d709b050f7641f152a25810311cc",
+      "size": 253632,
+      "staticUrl": "/drive-cache/images/2027TOYOTA10.jpg",
+      "directFallbackUrl": "https://drive.google.com/thumbnail?id=1IKB-23Gt8bnxIE046XYfShcUZoOteh_7&sz=w1000",
+      "updatedAt": "2026-12-29T10:02:13.856Z"
+    },
+    "2027TOYOTA09": {
+      "modelId": "2027TOYOTA09",
+      "fileId": "1bU1ZSjNiVghiThoNXq7rIZ3T0elaPrXU",
+      "fileName": "2027TOYOTA09_front_showcase.jpg",
+      "ext": "jpg",
+      "contentType": "image/jpeg",
+      "hash": "3e07ebada40285f154864d963099e47bf231898c",
+      "size": 175143,
+      "staticUrl": "/drive-cache/images/2027TOYOTA09.jpg",
+      "directFallbackUrl": "https://drive.google.com/thumbnail?id=1bU1ZSjNiVghiThoNXq7rIZ3T0elaPrXU&sz=w1000",
+      "updatedAt": "2026-12-29T10:02:13.877Z"
     }
   },
   "specs": {
@@ -703,6 +775,78 @@
       "itemsCount": 39,
       "verifiedAt": "2026/12/28 09:08:00",
       "updatedAt": "2026-12-28T11:12:42.234Z"
+    },
+    "2027AUTO01": {
+      "modelId": "2027AUTO01",
+      "sheetId": "1K-fYpSdeNj9qOlN5GnIspaWLHPDlRMsGw3uFH_zq4es",
+      "title": "2027AUTO01 官方参数配置表 · 2024款 瑞虎7 超能版 1.5T CVT超能豪华",
+      "sheetUrl": "https://docs.google.com/spreadsheets/d/1K-fYpSdeNj9qOlN5GnIspaWLHPDlRMsGw3uFH_zq4es/edit",
+      "contentHash": "0578c7f8473fd7aa74ee2ddf7f0ae816e052a6b8",
+      "staticUrl": "/drive-cache/specs/2027AUTO01.json",
+      "categoriesCount": 8,
+      "itemsCount": 34,
+      "verifiedAt": "2026/12/29 17:49:39",
+      "updatedAt": "2026-12-29T10:02:08.173Z"
+    },
+    "2027BYD04": {
+      "modelId": "2027BYD04",
+      "sheetId": "1MROtTvC-G5YMA7JV9Ii34IfaoSpuWhIT2G62vJC0iEU",
+      "title": "2027BYD04 官方参数配置表 · 2022款 元Pro 401KM 尊贵型",
+      "sheetUrl": "https://docs.google.com/spreadsheets/d/1MROtTvC-G5YMA7JV9Ii34IfaoSpuWhIT2G62vJC0iEU/edit",
+      "contentHash": "99fc40a5683fe645160e626f9dd23ca1bc977b23",
+      "staticUrl": "/drive-cache/specs/2027BYD04.json",
+      "categoriesCount": 8,
+      "itemsCount": 34,
+      "verifiedAt": "2026/12/29 17:50:05",
+      "updatedAt": "2026-12-29T10:02:09.102Z"
+    },
+    "2027BYD05": {
+      "modelId": "2027BYD05",
+      "sheetId": "16au82aC2POAJqvVF_-jhQH9fRdM7sykVsNkixLXow80",
+      "title": "2027BYD05 官方参数配置表 · 2023款 宋Pro新能源 DM-i 51KM 豪华型",
+      "sheetUrl": "https://docs.google.com/spreadsheets/d/16au82aC2POAJqvVF_-jhQH9fRdM7sykVsNkixLXow80/edit",
+      "contentHash": "f1b64f7007df6255faa893218030199deb1ec6a9",
+      "staticUrl": "/drive-cache/specs/2027BYD05.json",
+      "categoriesCount": 8,
+      "itemsCount": 32,
+      "verifiedAt": "2026/12/29 17:50:18",
+      "updatedAt": "2026-12-29T10:02:09.236Z"
+    },
+    "2027CHERY06": {
+      "modelId": "2027CHERY06",
+      "sheetId": "1pQuegvhJGyPJrE9o8a7HmY4XTVNJnRNZ-tBJl89QMdg",
+      "title": "2027CHERY06 官方参数配置表 · 2025款 捷途旅行者 2.0TD DCT XWD 发现畅行版",
+      "sheetUrl": "https://docs.google.com/spreadsheets/d/1pQuegvhJGyPJrE9o8a7HmY4XTVNJnRNZ-tBJl89QMdg/edit",
+      "contentHash": "a36a1f36d644f6ccd7072b6ac96295fc73de713e",
+      "staticUrl": "/drive-cache/specs/2027CHERY06.json",
+      "categoriesCount": 8,
+      "itemsCount": 34,
+      "verifiedAt": "2026/12/29 17:49:47",
+      "updatedAt": "2026-12-29T10:02:11.112Z"
+    },
+    "2027TOYOTA10": {
+      "modelId": "2027TOYOTA10",
+      "sheetId": "1GessiTHj9odsZ0IPbws7zpeN7qV6BkGiuVtTNzXM9P8",
+      "title": "2027TOYOTA10 官方参数配置表 · 2023款 C-HR 2.0L 精英版",
+      "sheetUrl": "https://docs.google.com/spreadsheets/d/1GessiTHj9odsZ0IPbws7zpeN7qV6BkGiuVtTNzXM9P8/edit",
+      "contentHash": "c537b34917a72ad0a08dbdc46d2ab827d1a9d636",
+      "staticUrl": "/drive-cache/specs/2027TOYOTA10.json",
+      "categoriesCount": 8,
+      "itemsCount": 40,
+      "verifiedAt": "2026/12/29 17:50:25",
+      "updatedAt": "2026-12-29T10:02:14.090Z"
+    },
+    "2027TOYOTA09": {
+      "modelId": "2027TOYOTA09",
+      "sheetId": "1NmhQ8Vd4NOQCI7Hy_cko6Hg049BkwU5a78vLhUtUcH0",
+      "title": "2027TOYOTA09 官方参数配置表 · 2022款 卡罗拉 1.2T S-CVT先锋PLUS版",
+      "sheetUrl": "https://docs.google.com/spreadsheets/d/1NmhQ8Vd4NOQCI7Hy_cko6Hg049BkwU5a78vLhUtUcH0/edit",
+      "contentHash": "90fe1ea1cb19ac70b0bea3a35d002a7b0e6a3036",
+      "staticUrl": "/drive-cache/specs/2027TOYOTA09.json",
+      "categoriesCount": 8,
+      "itemsCount": 37,
+      "verifiedAt": "2026/12/29 17:49:54",
+      "updatedAt": "2026-12-29T10:02:14.098Z"
     }
   }
 }
