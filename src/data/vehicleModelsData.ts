@@ -40,7 +40,12 @@ export const OFFICIAL_MODELS_CSV = `ID,品牌,车型中文,车型英文,版型�
 2027CHERY02,奇瑞,瑞虎7,Tiggo 7,2024款 瑞虎7 超能版 1.5T CVT超能豪华,ICE,1-3年,小于60000 Km,"  45,000 ","  55,125.0 ","  8,228 "
 2027CHERY03,奇瑞,瑞虎5X,Tiggo 4,2023款 瑞虎5x 1.5L CVT豪华型,ICE,1-3年,小于60000 Km,"  35,000 ","  44,625.0 ","  6,660 "
 2027CHERY04,奇瑞,瑞虎8PRO,Tiggo 8,2024款 瑞虎8 PRO 冠军版 290T 两驱巅峰版 7座,ICE,1-3年,小于60000 Km,"  60,000 ","  70,875.0 ","  10,578 "
-2027CHERY05,奇瑞,瑞虎7,Tiggo 7,2023款 瑞虎7PLUS 智远版,PHEV,1-3年,小于60000 Km,"  61,000 ","  71,925.0 ","  10,735 "`;
+2027CHERY05,奇瑞,瑞虎7,Tiggo 7,2023款 瑞虎7PLUS 智远版,PHEV,1-3年,小于60000 Km,"  61,000 ","  71,925.0 ","  10,735 "
+2027BYD04,BYD,元 Pro,Yuan Pro,2022款 元Pro 401KM 尊贵型,BEV,1-3年,小于60000 Km,"  51,000 ","  51,000.0 ","  7,612 "
+2027BYD05,BYD,宋 Pro DM-i,Song Pro DM-i,2023款 宋Pro新能源 DM-i 51KM 豪华型,PHEV,1-3年,小于60000 Km,"  45,000 ","  45,000.0 ","  6,716 "
+2027CHERY06,捷途,旅行者,Jetour Traveler (T2),2025款 捷途旅行者 2.0TD DCT XWD 发现畅行版,ICE,1-3年,小于60000 Km,"  102,180 ","  102,180.0 ","  15,251 "
+2027TOYOTA09,丰田,卡罗拉,Corolla,2022款 卡罗拉 1.2T S-CVT先锋PLUS版,ICE,1-3年,小于60000 Km,"  67,000 ","  67,000.0 ","  10,000 "
+2027TOYOTA10,丰田,C-HR,C-HR,2023款 C-HR 2.0L 精英版,ICE,1-3年,小于60000 Km,"  67,000 ","  67,000.0 ","  10,000 "`;
 
 /**
  * Source: Key Features By ID (public/assets/aistudio/Key_Features_By_ID_eced7163)
@@ -292,6 +297,7 @@ function inferModelDisplacementCc(trimDetail: string, rawPowertrain: RawPowertra
     if (liters === 2.0) return 1987;
     if (liters === 1.6) return 1598;
     if (liters === 1.5) return 1498;
+    if (liters === 1.2) return 1197;
     return Math.round(liters * 1000);
   }
   if (s.includes('dm-i')) return 1498;

@@ -19,6 +19,9 @@ export interface UsedVehicle {
   year: number;
   mileageKm: number;
   mileageRecorded: boolean;
+  mileageLabel?: string;
+  vinType?: string;
+  saleStatus?: string;
   grade: string;
   color: string;
   assemblyDate: string;

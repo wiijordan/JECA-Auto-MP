@@ -13,6 +13,18 @@ const BRAND_TRANSLATIONS: Record<string, Record<Language, string>> = {
     zh: '奇瑞捷途',
     en: 'Jetour (Chery)',
   },
+  捷途: {
+    pt: 'Jetour (Chery)',
+    es: 'Jetour (Chery)',
+    zh: '捷途',
+    en: 'Jetour (Chery)',
+  },
+  奇瑞: {
+    pt: 'Chery',
+    es: 'Chery',
+    zh: '奇瑞',
+    en: 'Chery',
+  },
   'Geely (吉利)': {
     pt: 'Geely',
     es: 'Geely',
@@ -417,3 +429,30 @@ export function translateInspectionNotes(notes: string, lang: Language): string 
   }
   return result.replace(/[ \t]+/g, ' ').trim();
 }
+
+export function translateMileageLabel(
+  mileageLabel: string | undefined,
+  mileageKm: number,
+  mileageRecorded: boolean,
+  lang: Language
+): string {
+  const raw = (mileageLabel || '').trim();
+  if (raw) {
+    if (
+      (raw.includes('3-6') && raw.includes('万')) ||
+      /30[.,]000\s*[–-]\s*60[.,]000/.test(raw)
+    ) {
+      if (lang === 'zh') return '3–6 万公里';
+      if (lang === 'es' || lang === 'pt') return '30.000–60.000 km';
+      return '30,000–60,000 km';
+    }
+    if (lang === 'es' || lang === 'pt') {
+      return raw.replace(/(\d),(\d{3})/g, '$1.$2');
+    }
+    return raw;
+  }
+  if (!mileageRecorded || mileageKm <= 0) return '—';
+  const sep = lang === 'es' || lang === 'pt' ? 'de-DE' : 'en-US';
+  return `${mileageKm.toLocaleString(sep)} km`;
+}
+

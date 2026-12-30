@@ -721,4 +721,208 @@ export const FEATURES_BMW_BYD_CHERY: ModelFeaturesLocaleMap = {
       ],
     },
   },
+  '2027BYD04': {
+    es: {
+      summary:
+        'SUV urbano 100% eléctrico (BEV) con motor delantero de 100 kW y batería Blade LFP de 50,1 kWh (NEDC 401 km), 6 bolsas de aire, cámara 360° y descarga externa V2L.',
+      comfort: [
+        'Dimensiones: 4.375 × 1.785 × 1.680 mm; entre ejes: 2.535 mm (5 plazas).',
+        'Tapicería en ecocuero, asiento del conductor con ajuste manual multidireccional y respaldo trasero abatible.',
+        'Climatizador automático, barras de techo y acceso sin llave para el conductor.',
+        'Función V2L de descarga externa de 220 V.',
+      ],
+      performance: [
+        'Motor eléctrico delantero síncrono de imanes permanentes: 100 kW (136 CV) / 210 N·m.',
+        'Batería Blade LFP de 50,1 kWh con autonomía NEDC de 401 km.',
+        'Consumo homologado de 12,9 kWh/100 km y 0–50 km/h en 3,9 s.',
+        'Carga rápida CC de hasta 60 kW (~0,5 h hasta el 80%).',
+      ],
+      safetyTech: [
+        '6 bolsas de aire (frontales, laterales delanteras y de cortina).',
+        'Cámara panorámica HD de 360° con vista inferior transparente y cámara de tablero integrada.',
+        'Cuadro digital de 8" + pantalla central giratoria de 10,1".',
+        'Faros LED de serie, sensores delanteros/traseros, ESP y llave NFC/Bluetooth.',
+      ],
+    },
+    pt: {
+      summary:
+        'SUV urbano 100% elétrico (BEV) com motor dianteiro de 100 kW e bateria Blade LFP de 50,1 kWh (NEDC 401 km), 6 airbags, câmera 360° e função V2L.',
+      comfort: [
+        'Dimensões: 4.375 × 1.785 × 1.680 mm; entre-eixos: 2.535 mm (5 lugares).',
+        'Bancos em couro sintético, ajuste manual do motorista e encosto traseiro rebatível.',
+        'Ar-condicionado automático, rack de teto e acesso sem chave para o motorista.',
+        'Suporte a descarga externa V2L de 220 V.',
+      ],
+      performance: [
+        'Motor elétrico dianteiro de 100 kW (136 cv) / 210 N·m.',
+        'Bateria Blade LFP de 50,1 kWh com autonomia NEDC de 401 km.',
+        'Consumo de 12,9 kWh/100 km e 0–50 km/h em 3,9 s.',
+        'Recarga rápida DC de 60 kW (~0,5 h até 80%).',
+      ],
+      safetyTech: [
+        '6 airbags (frontais, laterais dianteiros e de cortina).',
+        'Câmera panorâmica 360° HD com visão inferior e gravador de bordo integrado.',
+        'Painel digital de 8" + multimídia giratória de 10,1".',
+        'Faróis Full LED, sensores dianteiros/traseiros, ESP e chave NFC/Bluetooth.',
+      ],
+    },
+    en: {
+      summary:
+        'Compact all-electric SUV (BEV) with a 100 kW front motor and 50.1 kWh LFP Blade Battery (401 km NEDC), 6 airbags, 360° camera, and V2L external discharge.',
+      comfort: [
+        'Dimensions: 4,375 × 1,785 × 1,680 mm; wheelbase 2,535 mm (5 seats).',
+        'Synthetic leather seats, multi-way manual driver seat, and split-folding rear bench.',
+        'Automatic climate control, roof rails, and driver keyless entry.',
+        '220 V V2L mobile power discharge capability.',
+      ],
+      performance: [
+        'Front permanent-magnet synchronous motor: 100 kW (136 hp) / 210 N·m.',
+        '50.1 kWh LFP Blade Battery delivering 401 km NEDC range.',
+        '12.9 kWh/100 km rated consumption; 0–50 km/h in 3.9 s.',
+        '60 kW DC fast charging (up to 80% in ~0.5 h).',
+      ],
+      safetyTech: [
+        '6 airbags (front, front side, and full-length curtain airbags).',
+        '360° HD surround-view camera, transparent chassis view, and built-in dashcam.',
+        '8" digital cluster paired with 10.1" rotating touchscreen.',
+        'Full LED headlights, front/rear parking sensors, ESP, and NFC/Bluetooth phone key.',
+      ],
+    },
+  },
+  '2027BYD05': {
+    es: {
+      summary:
+        'SUV compacto híbrido enchufable (PHEV) con sistema DM-i 1.5L y batería Blade de 8,3 kWh (51 km NEDC), enfocado en alta eficiencia y equipamiento esencial.',
+      comfort: [
+        'Dimensiones: 4.650 × 1.860 × 1.700 mm; entre ejes: 2.712 mm (5 plazas).',
+        'Volante multifunción en cuero con ajuste de altura y profundidad.',
+        'Respaldo trasero reclinable y abatible 60/40.',
+        'Climatizador automático, acceso/arranque sin llave y selector electrónico.',
+      ],
+      performance: [
+        'Motor 1.5L (81 kW / 135 N·m) + motor eléctrico delantero (132 kW / 316 N·m).',
+        'Transmisión E-CVT de tracción delantera, apto para gasolina de 92 octanos.',
+        'Batería Blade LFP de 8,3 kWh (autonomía eléctrica NEDC de 51 km).',
+        'Suspensión delantera McPherson y trasera multibrazo independiente.',
+      ],
+      safetyTech: [
+        '4 bolsas de aire (frontales y laterales delanteras), TPMS y ESP.',
+        'Control de crucero, Auto Hold, asistente en pendiente y control de descenso.',
+        '4 sensores de estacionamiento traseros y cámara de reversa.',
+        'Cuadro digital de 8,8", pantalla de 10,1" (4G/OTA) y faros Full LED automáticos.',
+      ],
+    },
+    pt: {
+      summary:
+        'SUV compacto híbrido plug-in (PHEV) com conjunto DM-i 1.5L e bateria Blade de 8,3 kWh (51 km NEDC), focado em eficiência e ótimo custo-benefício.',
+      comfort: [
+        'Dimensões: 4.650 × 1.860 × 1.700 mm; entre-eixos: 2.712 mm (5 lugares).',
+        'Volante multifuncional em couro com ajuste de altura e profundidade.',
+        'Encosto traseiro reclinável e rebatível 60/40.',
+        'Ar-condicionado automático, acesso/partida sem chave e seletor eletrônico.',
+      ],
+      performance: [
+        'Motor 1.5L (81 kW / 135 N·m) + motor elétrico dianteiro (132 kW / 316 N·m).',
+        'Câmbio E-CVT com tração dianteira e suspensão traseira multilink.',
+        'Bateria Blade LFP de 8,3 kWh (autonomia elétrica NEDC de 51 km).',
+        'Rodas aro 18" (225/60 R18) e freio de estacionamento eletrônico.',
+      ],
+      safetyTech: [
+        '4 airbags (frontais e laterais dianteiros), TPMS e ESP.',
+        'Piloto automático, Auto Hold, assistente de rampa e controle de descida.',
+        '4 sensores traseiros e câmera de ré.',
+        'Painel digital de 8,8", tela de 10,1" (4G/OTA) e faróis Full LED automáticos.',
+      ],
+    },
+    en: {
+      summary:
+        'Compact plug-in hybrid SUV (PHEV) powered by the DM-i 1.5L system and an 8.3 kWh Blade Battery (51 km NEDC electric range), focused on efficiency and value.',
+      comfort: [
+        'Dimensions: 4,650 × 1,860 × 1,700 mm; wheelbase 2,712 mm (5 seats).',
+        'Leather multifunction steering wheel with 4-way manual adjustment.',
+        'Reclining 60/40 split-folding rear seats.',
+        'Automatic climate control, keyless entry/start, and electronic gear selector.',
+      ],
+      performance: [
+        '1.5L engine (81 kW / 135 N·m) paired with a 132 kW / 316 N·m front motor.',
+        'E-CVT transmission with FWD layout and independent multi-link rear suspension.',
+        '8.3 kWh LFP Blade Battery providing 51 km NEDC EV range.',
+        '225/60 R18 alloy wheels and electronic parking brake.',
+      ],
+      safetyTech: [
+        '4 airbags (front and front side), TPMS, and ESP stability control.',
+        'Cruise control, Auto Hold, hill-start assist, and hill-descent control.',
+        '4 rear parking sensors and reversing camera.',
+        '8.8" digital cluster, 10.1" center screen (4G/OTA), and automatic Full LED headlights.',
+      ],
+    },
+  },
+  '2027CHERY06': {
+    es: {
+      summary:
+        'SUV compacto de diseño robusto ("boxy") con motor 2.0T (187 kW / 254 CV), tracción integral inteligente XWD, chip Snapdragon 8155 y pantalla de 15,6".',
+      comfort: [
+        'Dimensiones: 4.785 × 2.006 × 1.880 mm; entre ejes: 2.800 mm (5 plazas).',
+        'Asientos en ecocuero con respaldo trasero reclinable y abatible.',
+        'Climatizador automático bizona, salidas traseras y filtro PM2.5.',
+        'Portón lateral de cierre suave, vidrios acústicos delanteros y estribos laterales.',
+      ],
+      performance: [
+        'Motor 2.0T (SQRF4J20): 187 kW (254 CV) / 390 N·m.',
+        'Transmisión DCT húmeda de 7 velocidades con tracción integral inteligente XWD y bloqueo de diferencial.',
+        'Despeje al suelo de 220 mm, tanque de 70 L y consumo WLTC de 9,83 L/100 km.',
+        'Neumáticos 255/60 R19 con múltiples modos de conducción.',
+      ],
+      safetyTech: [
+        'Cámara 360° + vista transparente 180°, sensores traseros y control de crucero.',
+        'Cuadro digital de 10,25" y pantalla táctil central de 15,6".',
+        'Chip Qualcomm Snapdragon 8155 con voz, conectividad y OTA.',
+        'Faros LED automáticos, antiniebla LED y espejos calefactables plegables.',
+      ],
+    },
+    pt: {
+      summary:
+        'SUV compacto de estilo robusto com motor 2.0T (187 kW / 254 cv), tração integral inteligente XWD, chip Snapdragon 8155 e tela central de 15,6".',
+      comfort: [
+        'Dimensões: 4.785 × 2.006 × 1.880 mm; entre-eixos: 2.800 mm (5 lugares).',
+        'Bancos em couro sintético com encosto traseiro reclinável e rebatível.',
+        'Ar-condicionado dual-zone, saídas traseiras e filtro PM2.5.',
+        'Tampa traseira lateral com fechamento suave, vidro acústico dianteiro e estribos.',
+      ],
+      performance: [
+        'Motor 2.0T (SQRF4J20): 187 kW (254 cv) / 390 N·m.',
+        'Câmbio DCT banhado a óleo de 7 marchas com tração 4x4 inteligente XWD e bloqueio de diferencial.',
+        'Altura livre do solo de 220 mm, tanque de 70 L e consumo WLTC de 9,83 L/100 km.',
+        'Pneus 255/60 R19 com múltiplos modos de condução.',
+      ],
+      safetyTech: [
+        'Câmera 360° + visão inferior 180°, sensores traseiros e piloto automático.',
+        'Painel digital de 10,25" e multimídia central de 15,6".',
+        'Processador Qualcomm Snapdragon 8155 com comando de voz e OTA.',
+        'Faróis LED automáticos, faróis de neblina em LED e retrovisores rebatíveis aquecidos.',
+      ],
+    },
+    en: {
+      summary:
+        'Boxy compact off-road SUV powered by a 2.0T engine (187 kW / 254 hp) with XWD intelligent AWD, Qualcomm Snapdragon 8155 cockpit, and 15.6" touchscreen.',
+      comfort: [
+        'Dimensions: 4,785 × 2,006 × 1,880 mm; wheelbase 2,800 mm (5 seats).',
+        'Synthetic leather seats with reclining and split-folding rear bench.',
+        'Dual-zone automatic climate control, rear vents, and PM2.5 air filtration.',
+        'Soft-close side-hinged tailgate, front acoustic glass, and fixed side steps.',
+      ],
+      performance: [
+        '2.0T turbo engine (SQRF4J20): 187 kW (254 hp) / 390 N·m.',
+        '7-speed wet DCT with XWD intelligent AWD and limited-slip differential lock.',
+        '220 mm ground clearance, 70 L fuel tank, 9.83 L/100 km WLTC.',
+        '255/60 R19 tires with selectable terrain/driving modes.',
+      ],
+      safetyTech: [
+        '360° camera + 180° transparent chassis view, rear sensors, and cruise control.',
+        '10.25" digital instrument cluster and 15.6" central touchscreen.',
+        'Qualcomm Snapdragon 8155 chip with voice control, connected services, and OTA.',
+        'Auto LED headlights, LED fog lights, and heated power-folding mirrors.',
+      ],
+    },
+  },
 };

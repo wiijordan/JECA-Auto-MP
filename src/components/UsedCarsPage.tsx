@@ -6,6 +6,7 @@ import {
   ShoppingBag,
 } from 'lucide-react';
 import { useEffect, useMemo, useRef, useState } from 'react';
+import { BUNDLED_AVAILABLE_VEHICLES_BY_MODEL } from '../data/availableVehiclesData';
 import { BUNDLED_DRIVE_IMAGES } from '../data/driveCacheSeed';
 import {
   buildVehicleModels,
@@ -55,6 +56,33 @@ interface UsedCarsPageProps {
 }
 
 const POWERTRAIN_ORDER: RawPowertrainType[] = ['ICE', 'HEV', 'PHEV', 'REEV', 'BEV'];
+const CART_STORAGE_KEY = 'jeca_inquiry_cart_v1';
+
+function loadSavedCart(): Record<string, UsedVehicle> {
+  if (typeof window === 'undefined') return {};
+  try {
+    const raw = window.localStorage.getItem(CART_STORAGE_KEY);
+    if (!raw) return {};
+    const parsed = JSON.parse(raw) as Record<string, UsedVehicle>;
+    if (!parsed || typeof parsed !== 'object' || Array.isArray(parsed)) return {};
+    const valid: Record<string, UsedVehicle> = {};
+    for (const [key, item] of Object.entries(parsed)) {
+      if (
+        item &&
+        typeof item === 'object' &&
+        typeof item.id === 'string' &&
+        typeof item.modelId === 'string' &&
+        typeof item.vin === 'string' &&
+        typeof item.fobPriceRmb === 'number'
+      ) {
+        valid[key] = item;
+      }
+    }
+    return valid;
+  } catch {
+    return {};
+  }
+}
 
 export function UsedCarsPage({ language, copy, onOpenInquiry }: UsedCarsPageProps) {
   const modelCopy = copy.models;
@@ -62,9 +90,34 @@ export function UsedCarsPage({ language, copy, onOpenInquiry }: UsedCarsPageProp
   const [models, setModels] = useState<VehicleModel[]>(INITIAL_VEHICLE_MODELS);
   const [activeModel, setActiveModel] = useState<VehicleModel | null>(null);
 
-  // Reserved multi-vehicle Pre-Order selection state (populated when specific units exist under a modelId)
-  const [selectedVehiclesMap, setSelectedVehiclesMap] = useState<Record<string, UsedVehicle>>({});
+  // Persisted multi-vehicle inquiry cart state
+  const [selectedVehiclesMap, setSelectedVehiclesMap] = useState<Record<string, UsedVehicle>>(
+    loadSavedCart
+  );
   const [isPreOrderOpen, setIsPreOrderOpen] = useState(false);
+
+  // Per-model in-stock sellable unit counts (seeded synchronously from bundled DB, updated from /api/inventory)
+  const [availableCountsByModelId, setAvailableCountsByModelId] = useState<Record<string, number>>(
+    () =>
+      Object.fromEntries(
+        Object.entries(BUNDLED_AVAILABLE_VEHICLES_BY_MODEL).map(([modelId, units]) => [
+          modelId,
+          units.length,
+        ])
+      )
+  );
+
+  useEffect(() => {
+    try {
+      if (Object.keys(selectedVehiclesMap).length === 0) {
+        window.localStorage.removeItem(CART_STORAGE_KEY);
+      } else {
+        window.localStorage.setItem(CART_STORAGE_KEY, JSON.stringify(selectedVehiclesMap));
+      }
+    } catch {
+      // Ignore storage quota / privacy mode restrictions
+    }
+  }, [selectedVehiclesMap]);
 
   // Seeded synchronously from bundled /public/drive-cache/ for instant, offline-safe production display;
   // server /api/inventory overlays newer URLs only when Google Drive content actually changes.
@@ -116,6 +169,7 @@ export function UsedCarsPage({ language, copy, onOpenInquiry }: UsedCarsPageProp
     keyFeaturesCsvText?: string | null;
     driveImages?: Record<string, string>;
     driveImageDirectUrls?: Record<string, string>;
+    availableCountsByModelId?: Record<string, number>;
   } | null) => {
     if (!payload) return false;
     if (payload.modelsCsvText || payload.keyFeaturesCsvText) {
@@ -126,6 +180,13 @@ export function UsedCarsPage({ language, copy, onOpenInquiry }: UsedCarsPageProp
       if (rebuilt.length > 0) {
         setModels(rebuilt);
       }
+    }
+    if (
+      payload.availableCountsByModelId &&
+      typeof payload.availableCountsByModelId === 'object' &&
+      Object.keys(payload.availableCountsByModelId).length > 0
+    ) {
+      setAvailableCountsByModelId(payload.availableCountsByModelId);
     }
     const hasImages = Boolean(payload.driveImages && Object.keys(payload.driveImages).length > 0);
     if (hasImages && payload.driveImages) {
@@ -155,6 +216,7 @@ export function UsedCarsPage({ language, copy, onOpenInquiry }: UsedCarsPageProp
             keyFeaturesCsvText?: string | null;
             driveImages?: Record<string, string>;
             driveImageDirectUrls?: Record<string, string>;
+            availableCountsByModelId?: Record<string, number>;
           };
           gotDriveImages = applyServerSnapshot(payload);
           if (payload.modelsCsvText || payload.keyFeaturesCsvText) {
@@ -270,13 +332,35 @@ export function UsedCarsPage({ language, copy, onOpenInquiry }: UsedCarsPageProp
       ? convertRmbToUsdCeil100(model.fobRefRmb, fxRate.cnyToUsd)
       : model.fobRefUsd;
 
+  const enrichVehicleImage = (vehicle: UsedVehicle): UsedVehicle => {
+    const driveUrl = vehicle.modelId ? driveImageOverrides[vehicle.modelId] : undefined;
+    return {
+      ...vehicle,
+      imageUrl: vehicle.imageUrl || driveUrl || vehicle.fallbackImageUrl,
+    };
+  };
+
   const toggleVehicleSelection = (vehicle: UsedVehicle) => {
     setSelectedVehiclesMap((prev) => {
       const next = { ...prev };
       if (next[vehicle.id]) {
         delete next[vehicle.id];
       } else {
-        next[vehicle.id] = vehicle;
+        next[vehicle.id] = enrichVehicleImage(vehicle);
+      }
+      return next;
+    });
+  };
+
+  const setUnitsBatchSelected = (units: UsedVehicle[], select: boolean) => {
+    setSelectedVehiclesMap((prev) => {
+      const next = { ...prev };
+      for (const unit of units) {
+        if (select) {
+          next[unit.id] = enrichVehicleImage(unit);
+        } else {
+          delete next[unit.id];
+        }
       }
       return next;
     });
@@ -611,7 +695,19 @@ export function UsedCarsPage({ language, copy, onOpenInquiry }: UsedCarsPageProp
               <span className="hidden lg:inline text-zinc-400">{copy.fx.dailyRefreshNote}</span>
             </div>
 
-            <div className="flex items-center gap-3 shrink-0">
+            <div className="flex flex-wrap items-center gap-3 shrink-0">
+              {selectedVehiclesList.length > 0 && (
+                <button
+                  type="button"
+                  onClick={() => setIsPreOrderOpen(true)}
+                  className="inline-flex items-center gap-1.5 px-2.5 py-1 rounded-md bg-zinc-100 hover:bg-white text-zinc-950 font-semibold transition-colors cursor-pointer"
+                >
+                  <ShoppingBag className="w-3 h-3" aria-hidden="true" />
+                  <span>
+                    {modelCopy.cartShortcutLabel} ({selectedVehiclesList.length})
+                  </span>
+                </button>
+              )}
               <button
                 type="button"
                 onClick={runCatalogRefresh}
@@ -764,12 +860,19 @@ export function UsedCarsPage({ language, copy, onOpenInquiry }: UsedCarsPageProp
 
                     {/* Footer Row */}
                     <div className="pt-2 flex items-center justify-between gap-2 text-xs">
-                      <span className="text-zinc-400 font-mono truncate">
-                        {model.rawPowertrain}
-                        {model.rawPowertrain !== 'BEV' && model.displacementCc > 0
-                          ? ` · ${formatDisplacementLabel(model.rawPowertrain, model.displacementCc).split(' ')[0]}`
-                          : ''}
-                      </span>
+                      <div className="flex items-center gap-2 min-w-0">
+                        <span className="text-zinc-400 font-mono truncate">
+                          {model.rawPowertrain}
+                          {model.rawPowertrain !== 'BEV' && model.displacementCc > 0
+                            ? ` · ${formatDisplacementLabel(model.rawPowertrain, model.displacementCc).split(' ')[0]}`
+                            : ''}
+                        </span>
+                        {(availableCountsByModelId[model.id] ?? 0) > 0 && (
+                          <span className="font-mono text-[11px] font-medium text-emerald-400 whitespace-nowrap shrink-0">
+                            · {availableCountsByModelId[model.id]} {modelCopy.unitsAvailableLabel}
+                          </span>
+                        )}
+                      </div>
                       <span className="inline-flex items-center gap-1.5 font-medium text-zinc-200 group-hover:text-white shrink-0">
                         <span>{modelCopy.viewDetailsBtn}</span>
                         <ArrowRight className="w-3.5 h-3.5 transition-transform duration-200 group-hover:translate-x-1" />
@@ -806,6 +909,7 @@ export function UsedCarsPage({ language, copy, onOpenInquiry }: UsedCarsPageProp
         gradePrefix={copy.card.gradePrefix}
         selectedVehicleIds={selectedVehicleIds}
         onToggleVehicleSelection={toggleVehicleSelection}
+        onSetUnitsBatchSelected={setUnitsBatchSelected}
         onOpenPreOrder={() => setIsPreOrderOpen(true)}
         onRequestSourcing={(m, refFobUsd) => {
           setActiveModel(null);

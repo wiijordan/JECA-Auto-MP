@@ -1,15 +1,17 @@
 import {
   ArrowRight,
   Check,
+  ExternalLink,
   FileSpreadsheet,
   Gauge,
-  Plus,
   ShieldCheck,
+  ShoppingCart,
   Sparkles,
   X,
 } from 'lucide-react';
-import { useEffect, useState } from 'react';
-import { VehicleSpecsView } from './VehicleSpecsView';
+import { useEffect, useMemo, useState } from 'react';
+import { BUNDLED_AVAILABLE_VEHICLES_BY_MODEL } from '../data/availableVehiclesData';
+import { BUNDLED_DRIVE_IMAGES } from '../data/driveCacheSeed';
 import {
   formatRawPowertrainLabel,
   getBrandMeta,
@@ -20,12 +22,12 @@ import {
   translateYearRange,
 } from '../i18n/modelTranslator';
 import { TranslationContent } from '../i18n/translations';
-import { translateColor } from '../i18n/vehicleTranslator';
+import { translateColor, translateMileageLabel } from '../i18n/vehicleTranslator';
 import { formatDisplacementLabel } from '../services/customsEstimator';
 import { convertRmbToUsdCeil100 } from '../services/exchangeRate';
-import { BUNDLED_DRIVE_IMAGES } from '../data/driveCacheSeed';
 import { Language, UsedVehicle, VehicleModel } from '../types';
 import { handleVehicleImageError } from '../utils/imageFallback';
+import { VehicleSpecsView } from './VehicleSpecsView';
 
 interface ModelDetailModalProps {
   model: VehicleModel | null;
@@ -37,6 +39,7 @@ interface ModelDetailModalProps {
   gradePrefix: string;
   selectedVehicleIds: string[];
   onToggleVehicleSelection: (vehicle: UsedVehicle) => void;
+  onSetUnitsBatchSelected?: (units: UsedVehicle[], select: boolean) => void;
   onOpenPreOrder: () => void;
   onRequestSourcing: (model: VehicleModel, refFobUsd: number) => void;
   onClose: () => void;
@@ -52,12 +55,16 @@ export function ModelDetailModal({
   gradePrefix,
   selectedVehicleIds,
   onToggleVehicleSelection,
+  onSetUnitsBatchSelected,
   onOpenPreOrder,
   onRequestSourcing,
   onClose,
 }: ModelDetailModalProps) {
-  const [availableUnits, setAvailableUnits] = useState<UsedVehicle[]>([]);
+  const [availableUnits, setAvailableUnits] = useState<UsedVehicle[]>(() =>
+    model ? (BUNDLED_AVAILABLE_VEHICLES_BY_MODEL[model.id] ?? []) : []
+  );
   const [isLoadingUnits, setIsLoadingUnits] = useState(false);
+  const [colorFilter, setColorFilter] = useState<string>('all');
   const [showSpecs, setShowSpecs] = useState(false);
 
   useEffect(() => {
@@ -71,24 +78,29 @@ export function ModelDetailModal({
 
   useEffect(() => {
     setShowSpecs(false);
+    setColorFilter('all');
     if (!model) {
       setAvailableUnits([]);
+      setIsLoadingUnits(false);
       return;
     }
 
-    let cancelled = false;
-    setIsLoadingUnits(true);
-    setAvailableUnits([]);
+    const seededUnits = BUNDLED_AVAILABLE_VEHICLES_BY_MODEL[model.id] ?? [];
+    setAvailableUnits(seededUnits);
+    setIsLoadingUnits(seededUnits.length === 0);
 
+    let cancelled = false;
     fetch(`/api/models/${encodeURIComponent(model.id)}/vehicles`, { cache: 'no-store' })
       .then((res) => (res.ok ? res.json() : null))
       .then((payload: { vehicles?: UsedVehicle[] } | null) => {
         if (!cancelled && Array.isArray(payload?.vehicles)) {
-          setAvailableUnits(payload.vehicles);
+          if (payload.vehicles.length > 0 || seededUnits.length === 0) {
+            setAvailableUnits(payload.vehicles);
+          }
         }
       })
       .catch(() => {
-        if (!cancelled) setAvailableUnits([]);
+        // Keep bundled fallback units when API is unavailable
       })
       .finally(() => {
         if (!cancelled) setIsLoadingUnits(false);
@@ -98,6 +110,20 @@ export function ModelDetailModal({
       cancelled = true;
     };
   }, [model]);
+
+  const colorOptions = useMemo(() => {
+    const counts = new Map<string, number>();
+    for (const u of availableUnits) {
+      const key = u.color?.trim() || '—';
+      counts.set(key, (counts.get(key) ?? 0) + 1);
+    }
+    return Array.from(counts.entries()).map(([color, count]) => ({ color, count }));
+  }, [availableUnits]);
+
+  const filteredUnits = useMemo(() => {
+    if (colorFilter === 'all') return availableUnits;
+    return availableUnits.filter((u) => (u.color?.trim() || '—') === colorFilter);
+  }, [availableUnits, colorFilter]);
 
   if (!model) return null;
 
@@ -131,9 +157,36 @@ export function ModelDetailModal({
     performanceItems.length > 0 ||
     safetyItems.length > 0;
 
+  const enrichUnitForCart = (unit: UsedVehicle): UsedVehicle => ({
+    ...unit,
+    imageUrl: imageUrl || unit.imageUrl || model.fallbackImageUrl,
+    fallbackImageUrl: model.fallbackImageUrl || unit.fallbackImageUrl,
+  });
+
   const selectedUnitsInModal = availableUnits.filter((u) =>
     selectedVehicleIds.includes(u.id)
   ).length;
+
+  const allVisibleSelected =
+    filteredUnits.length > 0 &&
+    filteredUnits.every((u) => selectedVehicleIds.includes(u.id));
+
+  const handleBatchToggleVisible = () => {
+    const nextSelect = !allVisibleSelected;
+    if (onSetUnitsBatchSelected) {
+      onSetUnitsBatchSelected(
+        filteredUnits.map((u) => enrichUnitForCart(u)),
+        nextSelect
+      );
+      return;
+    }
+    for (const unit of filteredUnits) {
+      const currentlySelected = selectedVehicleIds.includes(unit.id);
+      if (currentlySelected !== nextSelect) {
+        onToggleVehicleSelection(enrichUnitForCart(unit));
+      }
+    }
+  };
 
   return (
     <div
@@ -359,12 +412,17 @@ export function ModelDetailModal({
             )}
           </section>
 
-          {/* Reserved Specific Available Vehicles List (indexed by modelId) */}
-          <section className="space-y-3 pt-5 border-t border-zinc-800/80">
-            <div className="flex items-center justify-between gap-3">
+          {/* Specific Available Vehicles List (grouped by modelId, omitting repeated model specs) */}
+          <section className="space-y-3.5 pt-5 border-t border-zinc-800/80">
+            <div className="flex flex-wrap items-center justify-between gap-3">
               <div className="space-y-0.5">
                 <h3 className="font-display text-base sm:text-lg font-semibold text-zinc-100">
                   {copy.modal.availableUnitsTitle}
+                  {availableUnits.length > 0 && (
+                    <span className="ml-2 font-mono text-sm font-medium text-emerald-400 tabular-nums">
+                      ({availableUnits.length})
+                    </span>
+                  )}
                 </h3>
                 <p className="text-xs font-mono text-zinc-500">
                   {copy.modal.modelIdLabel}: {model.id}
@@ -379,10 +437,11 @@ export function ModelDetailModal({
                   }}
                   className="inline-flex items-center gap-1.5 px-3.5 py-2 rounded-md bg-zinc-100 hover:bg-white text-zinc-950 text-xs font-semibold transition-colors cursor-pointer shrink-0"
                 >
+                  <ShoppingCart className="w-3.5 h-3.5" aria-hidden="true" />
                   <span>
                     {copy.modal.openPreOrderBtn} ({selectedUnitsInModal})
                   </span>
-                  <ArrowRight className="w-3.5 h-3.5" />
+                  <ArrowRight className="w-3.5 h-3.5" aria-hidden="true" />
                 </button>
               )}
             </div>
@@ -409,80 +468,161 @@ export function ModelDetailModal({
                 </button>
               </div>
             ) : (
-              <div className="rounded-lg border border-zinc-800/80 divide-y divide-zinc-800/70 overflow-hidden bg-zinc-950/50">
-                {availableUnits.map((unit) => {
-                  const isSelected = selectedVehicleIds.includes(unit.id);
-                  const unitFobUsd = convertRmbToUsdCeil100(unit.fobPriceRmb, cnyToUsd);
-                  return (
-                    <div
-                      key={unit.id}
-                      className="p-4 flex flex-col sm:flex-row sm:items-center justify-between gap-4"
-                    >
-                      <div className="space-y-1 min-w-0">
-                        <div className="flex flex-wrap items-center gap-x-2.5 gap-y-0.5 text-xs text-zinc-300">
-                          <span className="font-mono font-medium text-zinc-100">
-                            {copy.modal.serialShort}: {unit.serialNumber}
-                          </span>
-                          <span aria-hidden="true" className="text-zinc-600">
-                            ·
-                          </span>
-                          <span className="font-mono tabular-nums">{unit.year}</span>
-                          <span aria-hidden="true" className="text-zinc-600">
-                            ·
-                          </span>
-                          <span>
-                            {gradePrefix} {unit.grade}
-                          </span>
-                          <span aria-hidden="true" className="text-zinc-600">
-                            ·
-                          </span>
-                          <span>{translateColor(unit.color, language)}</span>
-                        </div>
-                        <div className="flex flex-wrap items-center gap-x-2.5 gap-y-0.5 text-xs text-zinc-500">
-                          <span className="font-mono break-all">
-                            {copy.modal.vinShort}: {unit.vin}
-                          </span>
-                          <span aria-hidden="true">·</span>
-                          <span className="font-mono tabular-nums">
-                            {copy.modal.mileageShort}:{' '}
-                            {unit.mileageRecorded
-                              ? `${unit.mileageKm.toLocaleString()} km`
-                              : '—'}
-                          </span>
-                        </div>
-                      </div>
-
-                      <div className="flex items-center justify-between sm:justify-end gap-4 shrink-0">
-                        <div className="text-left sm:text-right">
-                          <span className="block text-[10px] text-zinc-500">
-                            {copy.modal.fobShort} (USD)
-                          </span>
-                          <span className="font-mono tabular-nums text-sm font-semibold text-white">
-                            ${unitFobUsd.toLocaleString()}
-                          </span>
-                        </div>
-                        <button
-                          type="button"
-                          onClick={() => onToggleVehicleSelection(unit)}
-                          className={`inline-flex items-center gap-1.5 px-3.5 py-2 rounded-md text-xs font-semibold transition-colors cursor-pointer ${
-                            isSelected
-                              ? 'bg-zinc-100 text-zinc-950 hover:bg-white'
-                              : 'border border-zinc-700 text-zinc-200 hover:border-zinc-500 hover:text-white'
-                          }`}
-                        >
-                          {isSelected ? (
-                            <Check className="w-3.5 h-3.5" />
-                          ) : (
-                            <Plus className="w-3.5 h-3.5" />
-                          )}
-                          <span>
-                            {isSelected ? copy.modal.selectedUnitBtn : copy.modal.selectUnitBtn}
-                          </span>
-                        </button>
-                      </div>
+              <div className="space-y-3">
+                {/* Color filter & batch selection toolbar for multi-unit inventory */}
+                {availableUnits.length > 1 && (
+                  <div className="flex flex-wrap items-center justify-between gap-2.5">
+                    <div className="flex flex-wrap items-center gap-1.5">
+                      {colorOptions.length > 1 && (
+                        <>
+                          <button
+                            type="button"
+                            onClick={() => setColorFilter('all')}
+                            className={`px-2.5 py-1 rounded-md text-xs font-medium transition-colors cursor-pointer ${
+                              colorFilter === 'all'
+                                ? 'bg-zinc-100 text-zinc-950 font-semibold'
+                                : 'bg-zinc-950 border border-zinc-800 text-zinc-300 hover:border-zinc-600'
+                            }`}
+                          >
+                            {copy.modal.allColorsLabel} ({availableUnits.length})
+                          </button>
+                          {colorOptions.map(({ color, count }) => {
+                            const active = colorFilter === color;
+                            return (
+                              <button
+                                key={color}
+                                type="button"
+                                onClick={() => setColorFilter(active ? 'all' : color)}
+                                className={`px-2.5 py-1 rounded-md text-xs font-medium transition-colors cursor-pointer ${
+                                  active
+                                    ? 'bg-zinc-100 text-zinc-950 font-semibold'
+                                    : 'bg-zinc-950 border border-zinc-800 text-zinc-300 hover:border-zinc-600'
+                                }`}
+                              >
+                                {translateColor(color, language)} ({count})
+                              </button>
+                            );
+                          })}
+                        </>
+                      )}
                     </div>
-                  );
-                })}
+
+                    <button
+                      type="button"
+                      onClick={handleBatchToggleVisible}
+                      className="px-3 py-1 rounded-md border border-zinc-700 bg-zinc-900/80 hover:border-zinc-500 text-xs font-medium text-zinc-200 transition-colors cursor-pointer shrink-0"
+                    >
+                      {allVisibleSelected
+                        ? `${copy.modal.clearVisibleBtn} (${filteredUnits.length})`
+                        : `${copy.modal.selectAllVisibleBtn} (${filteredUnits.length})`}
+                    </button>
+                  </div>
+                )}
+
+                <div className="rounded-lg border border-zinc-800/80 divide-y divide-zinc-800/70 overflow-hidden bg-zinc-950/50">
+                  {filteredUnits.map((unit) => {
+                    const isSelected = selectedVehicleIds.includes(unit.id);
+                    const unitFobUsd = convertRmbToUsdCeil100(unit.fobPriceRmb, cnyToUsd);
+                    const isTempVin =
+                      Boolean(unit.vinType?.toUpperCase().includes('TEM')) ||
+                      unit.vin.toUpperCase().startsWith('TEM');
+                    const unitMileage = translateMileageLabel(
+                      unit.mileageLabel,
+                      unit.mileageKm,
+                      unit.mileageRecorded,
+                      language
+                    );
+
+                    return (
+                      <div
+                        key={unit.id}
+                        className={`p-4 flex flex-col sm:flex-row sm:items-center justify-between gap-4 transition-colors ${
+                          isSelected ? 'bg-zinc-900/60' : 'hover:bg-zinc-900/30'
+                        }`}
+                      >
+                        {/* Left: Condition, Inspection & Unit-Only Specs (repeated model info omitted) */}
+                        <div className="space-y-1.5 min-w-0">
+                          <div className="flex flex-wrap items-center gap-x-3 gap-y-1.5">
+                            <span className="inline-flex items-center px-2 py-0.5 rounded border border-emerald-500/35 bg-emerald-950/40 text-xs font-semibold text-emerald-300">
+                              {copy.modal.conditionLabel}: {gradePrefix} {unit.grade}
+                            </span>
+
+                            {unit.chaboshiPcUrl ? (
+                              <a
+                                href={unit.chaboshiPcUrl}
+                                target="_blank"
+                                rel="noopener noreferrer"
+                                className="inline-flex items-center gap-1 text-xs font-medium text-zinc-200 underline decoration-zinc-600 underline-offset-2 hover:text-white hover:decoration-zinc-300 transition-colors"
+                              >
+                                <span>{copy.modal.reportLinkLabel}</span>
+                                <ExternalLink className="w-3 h-3 shrink-0" aria-hidden="true" />
+                              </a>
+                            ) : (
+                              <span className="text-xs text-zinc-400">
+                                {copy.modal.pendingInspection}
+                              </span>
+                            )}
+                          </div>
+
+                          <div className="flex flex-wrap items-center gap-x-2.5 gap-y-0.5 text-xs text-zinc-200">
+                            <span className="font-mono tabular-nums font-medium">{unit.year}</span>
+                            <span aria-hidden="true" className="text-zinc-600">
+                              ·
+                            </span>
+                            <span className="font-mono tabular-nums">{unitMileage}</span>
+                            <span aria-hidden="true" className="text-zinc-600">
+                              ·
+                            </span>
+                            <span>{translateColor(unit.color, language)}</span>
+                          </div>
+
+                          <div className="flex flex-wrap items-center gap-x-2 gap-y-0.5 text-[11px] font-mono text-zinc-500">
+                            <span>#{unit.serialNumber}</span>
+                            <span aria-hidden="true">·</span>
+                            <span className="break-all">
+                              {copy.modal.vinShort}: {unit.vin}
+                            </span>
+                            {isTempVin && (
+                              <span className="text-zinc-400">({copy.modal.tempVinNote})</span>
+                            )}
+                          </div>
+                        </div>
+
+                        {/* Right: Prominent Sales FOB (USD) + Add to Cart Toggle */}
+                        <div className="flex items-center justify-between sm:justify-end gap-4 sm:gap-5 shrink-0 pt-2 sm:pt-0 border-t sm:border-t-0 border-zinc-800/60">
+                          <div className="text-left sm:text-right">
+                            <span className="block text-[11px] text-zinc-400">
+                              {copy.modal.salesFobUsdLabel}
+                            </span>
+                            <span className="font-mono tabular-nums text-lg font-bold text-white leading-tight">
+                              ${unitFobUsd.toLocaleString()}
+                              <span className="ml-1 text-xs font-normal text-zinc-400">USD</span>
+                            </span>
+                          </div>
+
+                          <button
+                            type="button"
+                            onClick={() => onToggleVehicleSelection(enrichUnitForCart(unit))}
+                            className={`inline-flex items-center gap-1.5 px-3.5 py-2.5 rounded-md text-xs font-semibold transition-colors cursor-pointer shrink-0 ${
+                              isSelected
+                                ? 'bg-zinc-100 text-zinc-950 hover:bg-white'
+                                : 'border border-zinc-600 bg-zinc-900/90 text-zinc-100 hover:border-zinc-300 hover:bg-zinc-800'
+                            }`}
+                          >
+                            {isSelected ? (
+                              <Check className="w-3.5 h-3.5" aria-hidden="true" />
+                            ) : (
+                              <ShoppingCart className="w-3.5 h-3.5" aria-hidden="true" />
+                            )}
+                            <span>
+                              {isSelected ? copy.modal.selectedUnitBtn : copy.modal.selectUnitBtn}
+                            </span>
+                          </button>
+                        </div>
+                      </div>
+                    );
+                  })}
+                </div>
               </div>
             )}
           </section>

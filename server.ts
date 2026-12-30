@@ -240,6 +240,9 @@ interface AvailableVehicleRecord {
   year: number;
   mileageKm: number;
   mileageRecorded: boolean;
+  mileageLabel?: string;
+  vinType?: string;
+  saleStatus?: string;
   grade: string;
   color: string;
   assemblyDate: string;
@@ -336,6 +339,7 @@ interface InventorySyncState {
   modelsCsvText: string | null;
   keyFeaturesCsvText: string | null;
   availableVehiclesCount: number;
+  availableCountsByModelId: Record<string, number>;
   driveImages: Record<string, string>;
   driveImageDirectUrls: Record<string, string>;
   driveImageFileIds: Record<string, string>;
@@ -463,6 +467,7 @@ const inventorySyncState: InventorySyncState = {
   modelsCsvText: null,
   keyFeaturesCsvText: null,
   availableVehiclesCount: 0,
+  availableCountsByModelId: {},
   driveImages: {},
   driveImageDirectUrls: {},
   driveImageFileIds: {},
@@ -1086,6 +1091,36 @@ function parseServerCsvMatrix(csvText: string): string[][] {
   return rows.filter((r) => r.some((cell) => cell.trim() !== ''));
 }
 
+const SERVER_MODEL_META_LOOKUP: Record<
+  string,
+  {
+    brandZh: string;
+    trimDetail: string;
+    rawPowertrain: 'ICE' | 'BEV' | 'PHEV' | 'HEV' | 'REEV';
+    powertrain: 'Gasolina' | 'Híbrido' | 'Elétrico';
+    displacementCc: number;
+  }
+> = {
+  '2027BMW01': { brandZh: '宝马', trimDetail: '2024款 宝马X1 xDrive25Li M运动套装', rawPowertrain: 'ICE', powertrain: 'Gasolina', displacementCc: 1998 },
+  '2027BMW02': { brandZh: '宝马', trimDetail: '2023款 宝马X3 xDrive25i M运动套装', rawPowertrain: 'ICE', powertrain: 'Gasolina', displacementCc: 1998 },
+  '2027BMW03': { brandZh: '宝马', trimDetail: '2023款 宝马X5 xDrive 30Li 尊享型M运动套装', rawPowertrain: 'ICE', powertrain: 'Gasolina', displacementCc: 1998 },
+  '2027BMW04': { brandZh: '宝马', trimDetail: '2023款 宝马iX1 xDrive30L M运动套装', rawPowertrain: 'BEV', powertrain: 'Elétrico', displacementCc: 0 },
+  '2027BYD01': { brandZh: 'BYD', trimDetail: '2024款 元PLUS 荣耀版 430KM 领先型', rawPowertrain: 'BEV', powertrain: 'Elétrico', displacementCc: 0 },
+  '2027BYD02': { brandZh: 'BYD', trimDetail: '2024款 元PLUS 荣耀版 510KM 超越型', rawPowertrain: 'BEV', powertrain: 'Elétrico', displacementCc: 0 },
+  '2027BYD03': { brandZh: 'BYD', trimDetail: '2025款 宋PLUS新能源 DM-i 112KM 尊贵型', rawPowertrain: 'PHEV', powertrain: 'Híbrido', displacementCc: 1498 },
+  '2027BYD04': { brandZh: 'BYD', trimDetail: '2022款 元Pro 401KM 尊贵型', rawPowertrain: 'BEV', powertrain: 'Elétrico', displacementCc: 0 },
+  '2027BYD05': { brandZh: 'BYD', trimDetail: '2023款 宋Pro新能源 DM-i 51KM 豪华型', rawPowertrain: 'PHEV', powertrain: 'Híbrido', displacementCc: 1498 },
+  '2027CHERY01': { brandZh: '奇瑞', trimDetail: '2025款 瑞虎8 卓越版 230TCI 自动豪华版 7座', rawPowertrain: 'ICE', powertrain: 'Gasolina', displacementCc: 1498 },
+  '2027CHERY02': { brandZh: '奇瑞', trimDetail: '2024款 瑞虎7 超能版 1.5T CVT超能豪华', rawPowertrain: 'ICE', powertrain: 'Gasolina', displacementCc: 1498 },
+  '2027CHERY03': { brandZh: '奇瑞', trimDetail: '2023款 瑞虎5x 1.5L CVT豪华型', rawPowertrain: 'ICE', powertrain: 'Gasolina', displacementCc: 1498 },
+  '2027CHERY04': { brandZh: '奇瑞', trimDetail: '2024款 瑞虎8 PRO 冠军版 290T 两驱巅峰版 7座', rawPowertrain: 'ICE', powertrain: 'Gasolina', displacementCc: 1598 },
+  '2027CHERY05': { brandZh: '奇瑞', trimDetail: '2023款 瑞虎7PLUS 智远版', rawPowertrain: 'PHEV', powertrain: 'Híbrido', displacementCc: 1498 },
+  '2027CHERY06': { brandZh: '捷途', trimDetail: '2025款 捷途旅行者 2.0TD DCT XWD 发现畅行版', rawPowertrain: 'ICE', powertrain: 'Gasolina', displacementCc: 1998 },
+  '2027TOYOTA05': { brandZh: '丰田', trimDetail: '2024款 锋兰达 2.0L CVT精英版', rawPowertrain: 'ICE', powertrain: 'Gasolina', displacementCc: 1987 },
+  '2027TOYOTA09': { brandZh: '丰田', trimDetail: '2022款 卡罗拉 1.2T S-CVT先锋PLUS版', rawPowertrain: 'ICE', powertrain: 'Gasolina', displacementCc: 1197 },
+  '2027TOYOTA10': { brandZh: '丰田', trimDetail: '2023款 C-HR 2.0L 精英版', rawPowertrain: 'ICE', powertrain: 'Gasolina', displacementCc: 1987 },
+};
+
 function parseAvailableVehiclesCsv(
   csvText: string,
   driveImages: Record<string, string>
@@ -1096,89 +1131,141 @@ function parseAvailableVehiclesCsv(
   const findCol = (keywords: string[]) =>
     headers.findIndex((h) => keywords.some((kw) => h.toLowerCase().includes(kw.toLowerCase())));
 
-  const idxModelId = findCol(['车型id', 'modelid', 'model id', 'model_id']);
+  const idxModelId = findCol(['车型代码', '车型id', 'modelid', 'model id', 'model_id']);
   const idxSerial = findCol(['序列号', 'serial', 'série', 'serie', '编号']);
   const idxPlate = findCol(['车牌', 'plate', 'placa', 'matrícula']);
-  const idxVin = findCol(['车架号', 'vin', 'chassi']);
+  const idxVin = findCol(['vin码', '车架号', 'vin', 'chassi']);
+  const idxVinType = findCol(['vin类型']);
   const idxBrand = findCol(['品牌', 'brand', 'marca']);
   const idxModel = findCol(['车型', 'model', 'modelo']);
   const idxPowertrain = findCol(['动总', '动力', 'powertrain', 'fuel', 'motor']);
   const idxDisplacement = findCol(['排量', 'displacement', 'cilindrada', 'cc']);
-  const idxYear = findCol(['年款', '年份', 'year', 'ano', 'año']);
-  const idxMileage = findCol(['里程', 'mileage', 'km', 'quilometr']);
-  const idxDate = findCol(['集结日期', 'date', 'fecha', 'data']);
+  const idxYear = findCol(['上牌年', '年款', '年份', 'year', 'ano', 'año']);
+  const idxMileage = findCol(['里程数', '里程', 'mileage', 'km', 'quilometr']);
+  const idxDate = findCol(['更新时间', '集结日期', 'date', 'fecha', 'data']);
   const idxColor = findCol(['颜色', 'color', 'cor']);
   const idxCatalytic = findCol(['三元催化', 'catalytic']);
   const idxExterior = findCol(['外观内饰', 'inspection', 'check']);
   const idxDeduction = findCol(['减值金额', 'deduction']);
   const idxSettled = findCol(['结清', 'settled']);
-  const idxPcUrl = findCol(['电脑版', 'pc']);
+  const idxPcUrl = findCol(['检测报告链接', '电脑版', 'pc']);
   const idxMobileUrl = findCol(['手机版', 'mobile']);
-  const idxGrade = findCol(['检测评级', '检测等级', '车况等级', 'grade', 'grado']);
+  const idxGrade = findCol(['车况等级', '检测评级', '检测等级', 'grade', 'grado']);
+  const idxStatus = findCol(['销售状态', 'status']);
   const idxBuyback = findCol(['回购标准', 'buyback']);
   const idxDr = findCol(['d、r', 'd/r', '分类']);
-  const idxPrice = findCol(['结算价格', 'fob', 'price', 'precio', 'preço']);
+  // Explicitly prefer sales FOB over internal purchase reference FOB (采购FOB)
+  const idxSalesPrice = findCol(['fob售价', '销售fob', '结算价格', 'sales fob']);
+  const idxFallbackPrice = findCol(['fob', 'price', 'precio', 'preço']);
+  const idxPrice = idxSalesPrice >= 0 ? idxSalesPrice : idxFallbackPrice;
   const idxImage = findCol(['图片', 'image', 'foto', 'photo']);
 
   const records: AvailableVehicleRecord[] = [];
+  const perModelSeq = new Map<string, number>();
+
   for (let i = 1; i < matrix.length; i++) {
     const row = matrix[i];
     const get = (idx: number) => (idx >= 0 && idx < row.length ? row[idx].trim() : '');
     const modelId = get(idxModelId);
-    const serialNumber = get(idxSerial) || `UNIT-${String(i).padStart(3, '0')}`;
-    const model = get(idxModel) || modelId;
-    if (!modelId || !model) continue;
+    if (!modelId) continue;
 
-    const ptRaw = (get(idxPowertrain) || 'ICE').toUpperCase();
-    let rawPowertrain: 'ICE' | 'BEV' | 'PHEV' | 'HEV' | 'REEV' = 'ICE';
-    if (ptRaw.includes('REEV') || ptRaw.includes('E-POWER') || ptRaw.includes('增程')) {
-      rawPowertrain = 'REEV';
-    } else if (ptRaw.includes('PHEV') || ptRaw.includes('DM-I') || ptRaw.includes('插电')) {
-      rawPowertrain = 'PHEV';
-    } else if (ptRaw.includes('HEV') || ptRaw.includes('双擎') || ptRaw.includes('混动')) {
-      rawPowertrain = 'HEV';
-    } else if (ptRaw.includes('BEV') || ptRaw.includes('纯电')) {
-      rawPowertrain = 'BEV';
+    const saleStatus = get(idxStatus) || '可售';
+    if (idxStatus >= 0 && saleStatus && !/可售|available/i.test(saleStatus)) {
+      continue;
     }
 
-    const powertrain: 'Gasolina' | 'Híbrido' | 'Elétrico' =
-      rawPowertrain === 'BEV'
-        ? 'Elétrico'
-        : rawPowertrain === 'ICE'
-          ? 'Gasolina'
-          : 'Híbrido';
+    const meta = SERVER_MODEL_META_LOOKUP[modelId];
+    const seq = (perModelSeq.get(modelId) ?? 0) + 1;
+    perModelSeq.set(modelId, seq);
+    const serialNumber = get(idxSerial) || `${modelId}-${String(seq).padStart(2, '0')}`;
+    const vin = get(idxVin) || '—';
+    const vinType = get(idxVinType) || (vin.startsWith('TEM') ? '临时拟合 (TEM)' : '实车 VIN');
+    const model = meta?.trimDetail || get(idxModel) || modelId;
 
-    const dispRaw = get(idxDisplacement).replace(/,/g, '');
-    const dispMatch = dispRaw.match(/[\d.]+/);
-    const dispVal = dispMatch ? parseFloat(dispMatch[0]) : 0;
-    const displacementCc =
-      rawPowertrain === 'BEV'
-        ? 0
-        : dispVal > 0
-          ? dispVal < 10
-            ? Math.round(dispVal * 1000)
-            : Math.round(dispVal)
-          : 1498;
+    let rawPowertrain: 'ICE' | 'BEV' | 'PHEV' | 'HEV' | 'REEV' = meta?.rawPowertrain ?? 'ICE';
+    let powertrain: 'Gasolina' | 'Híbrido' | 'Elétrico' = meta?.powertrain ?? 'Gasolina';
+    if (idxPowertrain >= 0 && get(idxPowertrain)) {
+      const ptRaw = get(idxPowertrain).toUpperCase();
+      if (ptRaw.includes('REEV') || ptRaw.includes('E-POWER') || ptRaw.includes('增程')) {
+        rawPowertrain = 'REEV';
+      } else if (ptRaw.includes('PHEV') || ptRaw.includes('DM-I') || ptRaw.includes('插电')) {
+        rawPowertrain = 'PHEV';
+      } else if (ptRaw.includes('HEV') || ptRaw.includes('双擎') || ptRaw.includes('混动')) {
+        rawPowertrain = 'HEV';
+      } else if (ptRaw.includes('BEV') || ptRaw.includes('纯电')) {
+        rawPowertrain = 'BEV';
+      } else {
+        rawPowertrain = 'ICE';
+      }
+      powertrain =
+        rawPowertrain === 'BEV'
+          ? 'Elétrico'
+          : rawPowertrain === 'ICE'
+            ? 'Gasolina'
+            : 'Híbrido';
+    }
+
+    let displacementCc = meta?.displacementCc ?? 1498;
+    if (idxDisplacement >= 0 && get(idxDisplacement)) {
+      const dispRaw = get(idxDisplacement).replace(/,/g, '');
+      const dispMatch = dispRaw.match(/[\d.]+/);
+      const dispVal = dispMatch ? parseFloat(dispMatch[0]) : 0;
+      displacementCc =
+        rawPowertrain === 'BEV'
+          ? 0
+          : dispVal > 0
+            ? dispVal < 10
+              ? Math.round(dispVal * 1000)
+              : Math.round(dispVal)
+            : displacementCc;
+    } else if (rawPowertrain === 'BEV') {
+      displacementCc = 0;
+    }
 
     const yearMatch = get(idxYear).match(/(20\d{2})/);
     const year = yearMatch ? parseInt(yearMatch[1], 10) : 2024;
-    const mileageRaw = get(idxMileage).toLowerCase();
-    const mileageNumMatch = mileageRaw.match(/[\d.]+/);
-    const mileageRecorded = Boolean(mileageNumMatch);
-    const mileageKm = mileageNumMatch
-      ? Math.round(parseFloat(mileageNumMatch[0]) * (mileageRaw.includes('万') ? 10000 : 1))
-      : 0;
+    const rawMileage = get(idxMileage);
+    const mileageRangeMatch = rawMileage.match(/(\d+(?:\.\d+)?)\s*[-–~]\s*(\d+(?:\.\d+)?)/);
+    let mileageKm = 0;
+    let mileageRecorded = false;
+    let mileageLabel = rawMileage || '';
+    if (mileageRangeMatch) {
+      const low = parseFloat(mileageRangeMatch[1]);
+      const high = parseFloat(mileageRangeMatch[2]);
+      const mult = rawMileage.includes('万') ? 10000 : 1;
+      mileageKm = Math.round(((low + high) / 2) * mult);
+      mileageRecorded = true;
+      if (rawMileage.includes('万')) {
+        mileageLabel = `${(low * 10000).toLocaleString('en-US')}–${(high * 10000).toLocaleString('en-US')} km`;
+      }
+    } else {
+      const singleMatch = rawMileage.replace(/,/g, '').match(/[\d.]+/);
+      if (singleMatch) {
+        const mult = rawMileage.includes('万') ? 10000 : 1;
+        mileageKm = Math.round(parseFloat(singleMatch[0]) * mult);
+        mileageRecorded = true;
+        mileageLabel = `${mileageKm.toLocaleString('en-US')} km`;
+      }
+    }
+
     const fobPriceRmb = Math.round(parseFloat(get(idxPrice).replace(/[^\d.]/g, '')) || 0);
     const deductionAmount = Math.round(parseFloat(get(idxDeduction).replace(/[^\d.]/g, '')) || 0);
-    const imgFallback = driveImages[modelId] || '/src/assets/images/used_car_suv_metallic_1796287062645.jpg';
+    const rawPcUrl = get(idxPcUrl);
+    const rawMobileUrl = get(idxMobileUrl);
+    const reportPcUrl = /^https?:\/\//i.test(rawPcUrl) ? rawPcUrl : '';
+    const reportMobileUrl = /^https?:\/\//i.test(rawMobileUrl) ? rawMobileUrl : reportPcUrl;
+    const imgFallback =
+      driveImages[modelId] || `/drive-cache/images/${encodeURIComponent(modelId)}.jpg`;
 
     records.push({
-      id: `${modelId}-${serialNumber}-${i}`,
+      id: `${modelId}-${vin !== '—' ? vin : seq}`,
       modelId,
       serialNumber,
       plate: get(idxPlate) || '—',
-      vin: get(idxVin) || '—',
-      brand: get(idxBrand) || '',
+      vin,
+      vinType,
+      saleStatus,
+      brand: meta?.brandZh || get(idxBrand) || '',
       model,
       powertrain,
       rawPowertrain,
@@ -1186,23 +1273,61 @@ function parseAvailableVehiclesCsv(
       year,
       mileageKm,
       mileageRecorded,
+      mileageLabel: mileageLabel || undefined,
       grade: get(idxGrade) || 'S',
       color: get(idxColor) || '—',
       assemblyDate: get(idxDate) || '—',
       catalyticStatus: get(idxCatalytic) || '正常',
-      inspectionNotes: get(idxExterior) || '无',
+      inspectionNotes: get(idxExterior) || (reportPcUrl ? '已出具第三方检测报告' : '待检测'),
       deductionAmount,
       deductionSettled: get(idxSettled) || '0',
-      chaboshiPcUrl: get(idxPcUrl),
-      chaboshiMobileUrl: get(idxMobileUrl),
-      buybackEligible: get(idxBuyback) || '是',
-      drClassification: get(idxDr) || '无',
+      chaboshiPcUrl: reportPcUrl,
+      chaboshiMobileUrl: reportMobileUrl,
+      buybackEligible: get(idxBuyback) || '',
+      drClassification: get(idxDr) || '—',
       fobPriceRmb,
-      imageUrl: get(idxImage) || driveImages[serialNumber] || imgFallback,
+      imageUrl: get(idxImage) || driveImages[modelId] || imgFallback,
       fallbackImageUrl: imgFallback,
     });
   }
   return records;
+}
+
+function indexAvailableVehicles(parsed: AvailableVehicleRecord[]) {
+  allAvailableVehicles = parsed;
+  const grouped: Record<string, AvailableVehicleRecord[]> = {};
+  const counts: Record<string, number> = {};
+  for (const v of parsed) {
+    if (!grouped[v.modelId]) grouped[v.modelId] = [];
+    grouped[v.modelId].push(v);
+    counts[v.modelId] = (counts[v.modelId] ?? 0) + 1;
+  }
+  availableVehiclesByModelId = grouped;
+  inventorySyncState.availableVehiclesCount = parsed.length;
+  inventorySyncState.availableCountsByModelId = counts;
+}
+
+function loadBundledAvailableVehiclesSeed() {
+  const candidates = [
+    path.resolve(__dirname, 'public', 'assets', 'aistudio', '________edc4ab3f'),
+    path.resolve(__dirname, 'dist', 'assets', 'aistudio', '________edc4ab3f'),
+  ];
+  for (const csvPath of candidates) {
+    if (!fs.existsSync(csvPath)) continue;
+    try {
+      const csvText = fs.readFileSync(csvPath, 'utf8');
+      const parsed = parseAvailableVehiclesCsv(csvText, inventorySyncState.driveImages);
+      if (parsed.length > 0) {
+        indexAvailableVehicles(parsed);
+        console.log(
+          `Loaded bundled available vehicles seed: ${parsed.length} sellable units across ${Object.keys(inventorySyncState.availableCountsByModelId).length} models`
+        );
+        return;
+      }
+    } catch (err) {
+      console.error('Failed to load bundled available vehicles CSV:', err);
+    }
+  }
 }
 
 interface DriveFolderEntry {
@@ -1767,14 +1892,7 @@ async function runServerInventoryRefresh(reason: RefreshReason, checkAllAssetHas
 
       if (vehiclesCsvResult !== null) {
         const parsed = parseAvailableVehiclesCsv(vehiclesCsvResult, inventorySyncState.driveImages);
-        allAvailableVehicles = parsed;
-        const grouped: Record<string, AvailableVehicleRecord[]> = {};
-        for (const v of parsed) {
-          if (!grouped[v.modelId]) grouped[v.modelId] = [];
-          grouped[v.modelId].push(v);
-        }
-        availableVehiclesByModelId = grouped;
-        inventorySyncState.availableVehiclesCount = parsed.length;
+        indexAvailableVehicles(parsed);
       }
 
       let imagesUpdated = mergeStats.imagesChanged.length;
@@ -1949,6 +2067,7 @@ async function startServer() {
   ensureDriveCacheDirs();
   loadBundledDriveSeed();
   loadDriveManifestFromDisk();
+  loadBundledAvailableVehiclesSeed();
   scheduleNextDaily1800Refresh();
   startDaily1800Watchdog();
 

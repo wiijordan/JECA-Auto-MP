@@ -1039,4 +1039,134 @@ export const FEATURES_JP_KR: ModelFeaturesLocaleMap = {
       ],
     },
   },
+  '2027TOYOTA09': {
+    es: {
+      summary:
+        'Sedán compacto confiable sobre plataforma TNGA con motor 1.2T de 4 cilindros y CVT simulada de 10 velocidades (5,5 L/100 km NEDC), bajo costo de mantenimiento.',
+      comfort: [
+        'Dimensiones: 4.635 × 1.780 × 1.455 mm; entre ejes: 2.700 mm (sedán 5 plazas).',
+        'Asientos en tela resistente con ajuste manual de 6 vías para el conductor.',
+        'Maletero de 470 L y llantas de aleación de 15" (195/65 R15).',
+        'Sistema de audio de 4 altavoces.',
+      ],
+      performance: [
+        'Motor 1.2T de 4 cilindros: 85 kW (116 CV) / 185 N·m.',
+        'Transmisión S-CVT (10 marchas simuladas) y tracción delantera.',
+        'Consumo NEDC de 5,5 L/100 km con tanque de 50 L.',
+        'Suspensión delantera McPherson y trasera multibrazo independiente.',
+      ],
+      safetyTech: [
+        'Pantalla táctil central de 8" compatible con CarPlay, CarLife y HiCar.',
+        'Faros delanteros halógenos con luces antiniebla LED de serie.',
+        'Bolsas de aire frontales para conductor y pasajero y sistemas básicos de seguridad.',
+      ],
+    },
+    pt: {
+      summary:
+        'Sedã compacto confiável na plataforma TNGA com motor 1.2T de 4 cilindros e câmbio CVT de 10 marchas simuladas (5,5 L/100 km NEDC), manutenção econômica.',
+      comfort: [
+        'Dimensões: 4.635 × 1.780 × 1.455 mm; entre-eixos: 2.700 mm (5 lugares).',
+        'Bancos em tecido resistente com ajuste manual de 6 vias para o motorista.',
+        'Porta-malas de 470 L e rodas de liga leve aro 15" (195/65 R15).',
+        'Sistema de som com 4 alto-falantes.',
+      ],
+      performance: [
+        'Motor 1.2T 4 cilindros: 85 kW (116 cv) / 185 N·m.',
+        'Câmbio S-CVT (10 marchas simuladas) e tração dianteira.',
+        'Consumo NEDC de 5,5 L/100 km com tanque de 50 L.',
+        'Suspensão dianteira McPherson e traseira multilink independente.',
+      ],
+      safetyTech: [
+        'Multimídia de 8" compatível com CarPlay, CarLife e HiCar.',
+        'Faróis halógenos com faróis de neblina em LED de série.',
+        'Airbags frontais para motorista e passageiro e pacote de segurança passiva.',
+      ],
+    },
+    en: {
+      summary:
+        'Dependable TNGA compact sedan powered by a 1.2T 4-cylinder engine and 10-speed simulated S-CVT (5.5 L/100 km NEDC), engineered for low upkeep and reliability.',
+      comfort: [
+        'Dimensions: 4,635 × 1,780 × 1,455 mm; wheelbase 2,700 mm (5-seat sedan).',
+        'Durable fabric seats with 6-way manual driver and 4-way passenger adjustment.',
+        '470 L trunk capacity and 15" alloy wheels (195/65 R15).',
+        '4-speaker audio system.',
+      ],
+      performance: [
+        '1.2T inline-4 turbo: 85 kW (116 hp) / 185 N·m.',
+        'S-CVT (10 simulated speeds), FWD layout, 180 km/h top speed.',
+        '5.5 L/100 km NEDC fuel economy with 50 L fuel tank.',
+        'Front McPherson strut and rear E-type multi-link independent suspension.',
+      ],
+      safetyTech: [
+        '8" center touchscreen with CarPlay, CarLife, and HiCar connectivity.',
+        'Halogen headlights paired with standard LED front fog lamps.',
+        'Dual front airbags and essential passive safety protection.',
+      ],
+    },
+  },
+  '2027TOYOTA10': {
+    es: {
+      summary:
+        'SUV urbano compacto sobre plataforma TNGA con motor 2.0L atmosférico (126 kW / 171 CV) y CVT de 10 velocidades, destacando sus 10 bolsas de aire de serie.',
+      comfort: [
+        'Dimensiones: 4.390 × 1.795 × 1.565 mm; entre ejes: 2.640 mm (5 plazas).',
+        'Asientos en tela, ajuste manual de 6 vías para el conductor y respaldo trasero abatible 60/40.',
+        'Elevavidrios eléctricos, aire acondicionado manual y pantalla de información de 4,2".',
+        'Volante multifunción regulable en 4 direcciones y limpiaparabrisas trasero.',
+      ],
+      performance: [
+        'Motor 2.0L L4 atmosférico: 126 kW (171 CV) / 205 N·m.',
+        'Transmisión Direct Shift-CVT (10 marchas simuladas), tracción delantera.',
+        'Consumo WLTC de ~5,95 L/100 km con tanque de 50 L.',
+        'Suspensión delantera McPherson y trasera multibrazo independiente con Start-Stop.',
+      ],
+      safetyTech: [
+        '10 bolsas de aire de serie (incluye laterales traseras y de cortina) y VSC.',
+        'TPMS, asistente en pendiente, freno de estacionamiento electrónico y Auto Hold.',
+        'Anclajes ISOFIX, ABS + EBD + BA y luces diurnas LED.',
+      ],
+    },
+    pt: {
+      summary:
+        'SUV urbano compacto na plataforma TNGA com motor 2.0L aspirado (126 kW / 171 cv) e câmbio CVT de 10 marchas, com destaque para os 10 airbags de série.',
+      comfort: [
+        'Dimensões: 4.390 × 1.795 × 1.565 mm; entre-eixos: 2.640 mm (5 lugares).',
+        'Bancos em tecido, ajuste manual de 6 vias para o motorista e banco traseiro 60/40.',
+        'Vidros elétricos, ar-condicionado manual e visor de informações de 4,2".',
+        'Volante multifuncional com ajuste em 4 direções e limpador traseiro.',
+      ],
+      performance: [
+        'Motor 2.0L L4 aspirado: 126 kW (171 cv) / 205 N·m.',
+        'Câmbio Direct Shift-CVT (10 marchas simuladas), tração dianteira.',
+        'Consumo WLTC de ~5,95 L/100 km com tanque de 50 L.',
+        'Suspensão dianteira McPherson e traseira multilink independente com Start-Stop.',
+      ],
+      safetyTech: [
+        '10 airbags de série (incluindo laterais traseiros e cortina) e VSC.',
+        'TPMS, assistente de rampa, freio eletrônico e Auto Hold.',
+        'Fixação ISOFIX, ABS + EBD + BA e luzes diurnas em LED.',
+      ],
+    },
+    en: {
+      summary:
+        'Urban TNGA compact crossover with a 2.0L naturally aspirated engine (126 kW / 171 hp) and Direct Shift-CVT, standing out with 10 standard airbags.',
+      comfort: [
+        'Dimensions: 4,390 × 1,795 × 1,565 mm; wheelbase 2,640 mm (5 seats).',
+        'Fabric upholstery, 6-way manual driver seat, and 60/40 split-folding rear seats.',
+        'Power windows, manual A/C, and 4.2" driver info display.',
+        '4-way adjustable multifunction steering wheel and rear wiper.',
+      ],
+      performance: [
+        '2.0L inline-4 naturally aspirated: 126 kW (171 hp) / 205 N·m.',
+        '10-speed simulated Direct Shift-CVT, FWD layout.',
+        '~5.95 L/100 km WLTC fuel consumption, 50 L fuel tank.',
+        'Front McPherson strut, rear multi-link independent suspension, and Start-Stop.',
+      ],
+      safetyTech: [
+        '10 standard airbags (including rear side and curtain airbags) plus VSC.',
+        'TPMS, hill-start assist, electronic parking brake, and Auto Hold.',
+        'ISOFIX child-seat anchors, ABS + EBD + BA, and LED daytime running lights.',
+      ],
+    },
+  },
 };

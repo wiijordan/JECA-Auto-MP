@@ -1,15 +1,15 @@
-import { Check, Copy, Globe, Mail, Send, Trash2, X } from 'lucide-react';
+import { Check, Copy, ExternalLink, Globe, Mail, Send, Trash2, X } from 'lucide-react';
 import { FormEvent, useEffect, useMemo, useState } from 'react';
 import { TranslationContent } from '../i18n/translations';
 import {
   translateBrand,
   translateColor,
+  translateMileageLabel,
   translateModel,
   translatePowertrain,
 } from '../i18n/vehicleTranslator';
 import {
   estimateVehicleLandedCost,
-  formatDisplacementLabel,
   getCountryCustomsPolicyNote,
 } from '../services/customsEstimator';
 import { convertRmbToUsdCeil100 } from '../services/exchangeRate';
@@ -189,9 +189,9 @@ export function PreOrderModal({
         `Shipping Address / Port: ${payload.shippingAddress}`,
         `Notes: ${payload.notes || 'None'}`,
         ``,
-        ...payload.vehicles.map(
-          (v, idx) =>
-            `${idx + 1}. [${v.serialNumber}] ${v.year} ${v.brand} ${v.model} | ${v.rawPowertrain} ${v.displacementCc > 0 ? `${v.displacementCc}cc` : 'BEV'} | Grade ${v.grade} | VIN: ${v.vin} | FOB: $${v.fobUsd.toLocaleString()} | Est. Post-Clearance: $${v.estimatedLandedUsd.toLocaleString()} USD`
+        ...itemizedVehicles.map(
+          ({ vehicle, fobUsd, landed }, idx) =>
+            `${idx + 1}. [${vehicle.serialNumber}] ${vehicle.year} ${translateBrand(vehicle.brand, language)} ${translateModel(vehicle.model, language)} | ${translateMileageLabel(vehicle.mileageLabel, vehicle.mileageKm, vehicle.mileageRecorded, language)} | ${translateColor(vehicle.color, language)} | Grade ${vehicle.grade} | VIN: ${vehicle.vin} | Sales FOB: $${fobUsd.toLocaleString()} | Est. Post-Clearance: $${landed.totalLandedUsd.toLocaleString()} USD${vehicle.chaboshiPcUrl ? ` | Report: ${vehicle.chaboshiPcUrl}` : ''}`
         ),
         ``,
         `Total FOB: $${totals.fobUsd.toLocaleString()} USD`,
@@ -369,16 +369,45 @@ export function PreOrderModal({
                             }}
                             className="w-16 h-12 rounded object-cover bg-zinc-900 shrink-0 border border-zinc-800"
                           />
-                          <div className="min-w-0">
+                          <div className="min-w-0 space-y-0.5">
                             <p className="text-sm font-medium text-zinc-100 truncate">
                               {vehicle.year} {translateBrand(vehicle.brand, language)}{' '}
                               {translateModel(vehicle.model, language)}
                             </p>
-                            <p className="text-xs font-mono text-zinc-400 truncate">
-                              #{vehicle.serialNumber} ·{' '}
-                              {formatDisplacementLabel(vehicle.rawPowertrain, vehicle.displacementCc)} ·{' '}
-                              {vehicle.rawPowertrain} · {gradePrefix} {vehicle.grade}
+                            <p className="text-xs font-mono text-zinc-300 truncate">
+                              {translateMileageLabel(
+                                vehicle.mileageLabel,
+                                vehicle.mileageKm,
+                                vehicle.mileageRecorded,
+                                language
+                              )}{' '}
+                              · {translateColor(vehicle.color, language)} · {gradePrefix}{' '}
+                              {vehicle.grade}
                             </p>
+                            <div className="flex flex-wrap items-center gap-x-2 gap-y-0.5 text-[11px] font-mono text-zinc-500">
+                              <span>#{vehicle.serialNumber}</span>
+                              <span aria-hidden="true">·</span>
+                              <span className="truncate max-w-[180px] sm:max-w-[260px]">
+                                VIN: {vehicle.vin}
+                              </span>
+                              {(vehicle.vinType?.toUpperCase().includes('TEM') ||
+                                vehicle.vin.toUpperCase().startsWith('TEM')) && (
+                                <span className="text-zinc-400">({copy.tempVinNote})</span>
+                              )}
+                              {vehicle.chaboshiPcUrl ? (
+                                <a
+                                  href={vehicle.chaboshiPcUrl}
+                                  target="_blank"
+                                  rel="noopener noreferrer"
+                                  className="inline-flex items-center gap-1 text-zinc-300 underline decoration-zinc-600 underline-offset-2 hover:text-white"
+                                >
+                                  <span>{copy.reportLinkLabel}</span>
+                                  <ExternalLink className="w-2.5 h-2.5" aria-hidden="true" />
+                                </a>
+                              ) : (
+                                <span className="text-zinc-500">· {copy.pendingInspection}</span>
+                              )}
+                            </div>
                           </div>
                         </div>
 

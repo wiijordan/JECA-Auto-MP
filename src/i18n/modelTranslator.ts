@@ -74,7 +74,7 @@ export function resolveBrandKey(rawBrand: string): string {
   if (s.includes('现代') || s.includes('hyundai')) return 'hyundai';
   if (s.includes('宝马') || s.includes('bmw')) return 'bmw';
   if (s.includes('byd') || s.includes('比亚迪')) return 'byd';
-  if (s.includes('奇瑞') || s.includes('chery')) return 'chery';
+  if (s.includes('奇瑞') || s.includes('chery') || s.includes('捷途') || s.includes('jetour')) return 'chery';
   return s.replace(/\s+/g, '-');
 }
 
@@ -177,6 +177,12 @@ export function translateTrimDetail(rawTrim: string, lang: Language): string {
     .replace(/途胜L/g, 'Tucson L')
     .replace(/途胜/g, 'Tucson')
     .replace(/胜达/g, 'Santa Fe')
+    .replace(/捷途旅行者/g, 'Jetour Traveler (T2)')
+    .replace(/发现畅行版/g, 'Discovery Edition')
+    .replace(/卡罗拉/g, 'Corolla')
+    .replace(/先锋PLUS版/g, 'Pioneer Plus')
+    .replace(/元Pro/g, 'Yuan Pro')
+    .replace(/宋Pro新能源/g, 'Song Pro')
     .replace(/宋PLUS新能源/g, 'Song Plus')
     .replace(/元PLUS/g, 'Yuan Plus')
     .replace(/瑞虎8 PRO/g, 'Tiggo 8 Pro')

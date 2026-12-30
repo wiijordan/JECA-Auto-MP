@@ -154,6 +154,9 @@ export interface TranslationContent {
       totalLandedLabel: string;
       unitLandedPrefix: string;
       landedDisclaimer: string;
+      reportLinkLabel: string;
+      pendingInspection: string;
+      tempVinNote: string;
     };
     models: {
       eyebrow: string;
@@ -182,6 +185,8 @@ export interface TranslationContent {
       referencePriceNoteDetail: string;
       emptyTitle: string;
       emptyDesc: string;
+      unitsAvailableLabel: string;
+      cartShortcutLabel: string;
       modal: {
         modelIdLabel: string;
         refFobUsdLabel: string;
@@ -208,6 +213,14 @@ export interface TranslationContent {
         mileageShort: string;
         colorShort: string;
         fobShort: string;
+        salesFobUsdLabel: string;
+        conditionLabel: string;
+        reportLinkLabel: string;
+        pendingInspection: string;
+        tempVinNote: string;
+        allColorsLabel: string;
+        selectAllVisibleBtn: string;
+        clearVisibleBtn: string;
         close: string;
       };
       specs: {
@@ -416,8 +429,8 @@ export const TRANSLATIONS: Record<Language, TranslationContent> = {
       selectionBar: {
         selectedCountLabel: 'veículo(s) selecionado(s)',
         totalFobLabel: 'FOB Total Estimado',
-        clearSelection: 'Limpar seleção',
-        openPreOrder: 'Gerar Pré-Pedido',
+        clearSelection: 'Limpar carrinho',
+        openPreOrder: 'Revisar carrinho e confirmar',
       },
       emptyState: {
         title: 'Nenhum veículo encontrado',
@@ -486,6 +499,9 @@ export const TRANSLATIONS: Record<Language, TranslationContent> = {
         totalLandedLabel: 'Custo Total Pós-Desembaraço Estimado',
         unitLandedPrefix: 'Pós-Desembaraço Est.',
         landedDisclaimer: '* Estimativa referencial calculada por cilindrada, motorização e país de destino; valores finais sujeitos à avaliação CIF aduaneira e homologação local.',
+        reportLinkLabel: 'Ver laudo',
+        pendingInspection: 'Inspeção pendente',
+        tempVinNote: 'Ref. temp.',
       },
       models: {
         eyebrow: 'CATÁLOGO DE MODELOS SEMINOVOS',
@@ -516,6 +532,8 @@ export const TRANSLATIONS: Record<Language, TranslationContent> = {
           'Os valores FOB USD exibidos são referências estimadas para planejamento de compras. A cotação final depende do ano exato, quilometragem, estado de conservação e laudo individual da unidade.',
         emptyTitle: 'Nenhum modelo encontrado',
         emptyDesc: 'Ajuste os filtros de marca, motorização ou faixa de preço para visualizar todo o catálogo.',
+        unitsAvailableLabel: 'em estoque',
+        cartShortcutLabel: 'Carrinho de cotação',
         modal: {
           modelIdLabel: 'ID do Modelo',
           refFobUsdLabel: 'Preço FOB Referência (USD)',
@@ -529,19 +547,27 @@ export const TRANSLATIONS: Record<Language, TranslationContent> = {
           performanceLabel: '2. Motorização e Desempenho',
           safetyTechLabel: '3. Segurança e Tecnologia',
           noFeaturesNotice: 'Especificações detalhadas deste modelo em atualização.',
-          availableUnitsTitle: 'Unidades Específicas Disponíveis',
+          availableUnitsTitle: 'Unidades Disponíveis para Venda',
           availableUnitsLoading: 'Verificando unidades em estoque para este ID...',
           availableUnitsEmpty: 'Atualmente não há unidades físicas publicadas para este ID de modelo.',
-          availableUnitsHint: 'Assim que lotes específicos forem vinculados a este ID, eles serão exibidos aqui para seleção direta no pré-pedido.',
+          availableUnitsHint: 'Assim que lotes específicos forem vinculados a este ID, eles serão exibidos aqui para adição direta ao carrinho de cotação.',
           requestSourcingBtn: 'Solicitar Busca / Cotação deste Modelo',
-          selectUnitBtn: 'Selecionar',
-          selectedUnitBtn: 'Selecionado',
-          openPreOrderBtn: 'Ir para Pré-Pedido',
+          selectUnitBtn: 'Adicionar ao carrinho',
+          selectedUnitBtn: 'No carrinho',
+          openPreOrderBtn: 'Carrinho e confirmar',
           serialShort: 'Série',
           vinShort: 'VIN',
           mileageShort: 'Km',
           colorShort: 'Cor',
           fobShort: 'FOB',
+          salesFobUsdLabel: 'Preço de Venda FOB (USD)',
+          conditionLabel: 'Condição',
+          reportLinkLabel: 'Ver laudo de inspeção',
+          pendingInspection: 'Inspeção pendente',
+          tempVinNote: 'Ref. temp.',
+          allColorsLabel: 'Todas as cores',
+          selectAllVisibleBtn: 'Selecionar todas',
+          clearVisibleBtn: 'Desmarcar',
           close: 'Fechar',
         },
         specs: {
@@ -790,8 +816,8 @@ export const TRANSLATIONS: Record<Language, TranslationContent> = {
       selectionBar: {
         selectedCountLabel: 'vehículo(s) seleccionado(s)',
         totalFobLabel: 'FOB Total Estimado',
-        clearSelection: 'Limpiar selección',
-        openPreOrder: 'Generar Pre-Orden',
+        clearSelection: 'Vaciar carrito',
+        openPreOrder: 'Revisar carrito y confirmar',
       },
       emptyState: {
         title: 'Sin resultados para los filtros',
@@ -860,6 +886,9 @@ export const TRANSLATIONS: Record<Language, TranslationContent> = {
         totalLandedLabel: 'Costo Total Post-Despacho Estimado',
         unitLandedPrefix: 'Post-Despacho Est.',
         landedDisclaimer: '* Estimación referencial basada en cilindrada, tren motriz y país de destino; los montos definitivos dependen de la valoración CIF aduanera y homologación local.',
+        reportLinkLabel: 'Ver informe',
+        pendingInspection: 'Inspección pendiente',
+        tempVinNote: 'Ref. temp.',
       },
       models: {
         eyebrow: 'CATÁLOGO DE MODELOS SEMINUEVOS',
@@ -890,6 +919,8 @@ export const TRANSLATIONS: Record<Language, TranslationContent> = {
           'Los precios FOB USD mostrados son referenciales para planificación de compra. La cotización definitiva varía según año exacto, kilometraje, grado de inspección y unidad disponible.',
         emptyTitle: 'Sin modelos para estos filtros',
         emptyDesc: 'Ajusta la marca, el tren motriz o el rango de precio para explorar el catálogo completo.',
+        unitsAvailableLabel: 'en stock',
+        cartShortcutLabel: 'Carrito de cotización',
         modal: {
           modelIdLabel: 'ID del Modelo',
           refFobUsdLabel: 'Precio FOB Referencia (USD)',
@@ -903,19 +934,27 @@ export const TRANSLATIONS: Record<Language, TranslationContent> = {
           performanceLabel: '2. Desempeño y Motorización',
           safetyTechLabel: '3. Seguridad y Tecnología',
           noFeaturesNotice: 'Los detalles técnicos de este modelo están en actualización.',
-          availableUnitsTitle: 'Unidades Específicas Disponibles',
+          availableUnitsTitle: 'Unidades Disponibles para Venta',
           availableUnitsLoading: 'Consultando unidades disponibles para este ID...',
           availableUnitsEmpty: 'Actualmente no hay unidades físicas listadas para este ID de modelo.',
-          availableUnitsHint: 'En cuanto existan vehículos específicos vinculados a este ID, aparecerán aquí para seleccionarlos en tu pre-orden.',
+          availableUnitsHint: 'En cuanto existan vehículos específicos vinculados a este ID, aparecerán aquí para añadirlos a tu carrito de cotización.',
           requestSourcingBtn: 'Solicitar Búsqueda / Cotización',
-          selectUnitBtn: 'Seleccionar',
-          selectedUnitBtn: 'Seleccionado',
-          openPreOrderBtn: 'Revisar Pre-Orden',
+          selectUnitBtn: 'Añadir al carrito',
+          selectedUnitBtn: 'En carrito',
+          openPreOrderBtn: 'Carrito y confirmar',
           serialShort: 'Serie',
           vinShort: 'VIN',
           mileageShort: 'Km',
           colorShort: 'Color',
           fobShort: 'FOB',
+          salesFobUsdLabel: 'Precio de Venta FOB (USD)',
+          conditionLabel: 'Condición',
+          reportLinkLabel: 'Ver informe de inspección',
+          pendingInspection: 'Inspección pendiente',
+          tempVinNote: 'Ref. temp.',
+          allColorsLabel: 'Todos los colores',
+          selectAllVisibleBtn: 'Seleccionar todas',
+          clearVisibleBtn: 'Quitar selección',
           close: 'Cerrar',
         },
         specs: {
@@ -1147,8 +1186,8 @@ export const TRANSLATIONS: Record<Language, TranslationContent> = {
       selectionBar: {
         selectedCountLabel: '台已选车辆',
         totalFobLabel: '预估 FOB 总价',
-        clearSelection: '清空选择',
-        openPreOrder: '打开预订单确认',
+        clearSelection: '清空询价车',
+        openPreOrder: '打开询价车并确认',
       },
       emptyState: {
         title: '暂无符合条件的车辆',
@@ -1217,6 +1256,9 @@ export const TRANSLATIONS: Record<Language, TranslationContent> = {
         totalLandedLabel: '预估清关后总落地成本',
         unitLandedPrefix: '清关后预估',
         landedDisclaimer: '* 以上基于车辆排量、动力形式（燃油/插混/混动/纯电）与目的国现行税率估算；实际税费以目的港海关核定完税价格及当地认证为准。',
+        reportLinkLabel: '查看检测报告',
+        pendingInspection: '待检测',
+        tempVinNote: '临时参考码',
       },
       models: {
         eyebrow: '二手车车型参考库',
@@ -1247,6 +1289,8 @@ export const TRANSLATIONS: Record<Language, TranslationContent> = {
           '页面展示之 FOB 美元与人民币价格均为采购需求参照价，实际成交价将根据具体车源的年份、表显里程、第三方检测评级及船期核算。',
         emptyTitle: '暂无符合条件的车型',
         emptyDesc: '请调整品牌、动力总成或价格区间筛选条件，查看全部参考车型。',
+        unitsAvailableLabel: '台可售',
+        cartShortcutLabel: '询价车',
         modal: {
           modelIdLabel: '车型 ID',
           refFobUsdLabel: '参考 FOB 价格 (USD)',
@@ -1260,19 +1304,27 @@ export const TRANSLATIONS: Record<Language, TranslationContent> = {
           performanceLabel: '2. 动力性能',
           safetyTechLabel: '3. 安全与科技配置',
           noFeaturesNotice: '该车型核心配置亮点正在整理更新中。',
-          availableUnitsTitle: '在售具体车源（按车型 ID 索引）',
-          availableUnitsLoading: '正在查询该车型 ID 对应的可售车辆...',
-          availableUnitsEmpty: '当前该车型 ID 暂无已上架的具体可售实车。',
-          availableUnitsHint: '后续有具体可售车源接入时，将自动按此车型 ID 列表展示，支持勾选并直接进入预订单下单。',
+          availableUnitsTitle: '在售具体车源',
+          availableUnitsLoading: '正在查询该车型对应的可售车辆...',
+          availableUnitsEmpty: '当前该车型暂无已上架的具体可售实车。',
+          availableUnitsHint: '后续有具体可售车源接入时，将自动按车型编码归类展示，支持多选加入询价车并确认询价。',
           requestSourcingBtn: '提交该车型代采 / 报价需求',
-          selectUnitBtn: '选择下单',
-          selectedUnitBtn: '已选下单',
-          openPreOrderBtn: '前往预订单确认',
-          serialShort: '序列号',
+          selectUnitBtn: '加入询价车',
+          selectedUnitBtn: '已加入',
+          openPreOrderBtn: '前往询价车确认',
+          serialShort: '编号',
           vinShort: 'VIN',
           mileageShort: '里程',
           colorShort: '颜色',
           fobShort: 'FOB',
+          salesFobUsdLabel: '销售价 FOB (USD)',
+          conditionLabel: '车况',
+          reportLinkLabel: '查看检测报告',
+          pendingInspection: '待检测',
+          tempVinNote: '临时参考码',
+          allColorsLabel: '全部颜色',
+          selectAllVisibleBtn: '全选当前',
+          clearVisibleBtn: '取消当前',
           close: '关闭',
         },
         specs: {
@@ -1503,8 +1555,8 @@ export const TRANSLATIONS: Record<Language, TranslationContent> = {
       selectionBar: {
         selectedCountLabel: 'vehicle(s) selected',
         totalFobLabel: 'Estimated FOB Total',
-        clearSelection: 'Clear',
-        openPreOrder: 'Review Pre-Order',
+        clearSelection: 'Clear cart',
+        openPreOrder: 'Review Cart & Confirm',
       },
       emptyState: {
         title: 'No matching vehicles',
@@ -1573,6 +1625,9 @@ export const TRANSLATIONS: Record<Language, TranslationContent> = {
         totalLandedLabel: 'Total Estimated Landed Cost',
         unitLandedPrefix: 'Est. Landed',
         landedDisclaimer: '* Reference estimate calculated by displacement, powertrain, and country rules; final duties depend on local customs CIF valuation and homologation.',
+        reportLinkLabel: 'View report',
+        pendingInspection: 'Pending inspection',
+        tempVinNote: 'Temp Ref.',
       },
       models: {
         eyebrow: 'USED VEHICLE MODEL CATALOG',
@@ -1603,6 +1658,8 @@ export const TRANSLATIONS: Record<Language, TranslationContent> = {
           'Displayed FOB USD prices are reference estimates for sourcing planning. Final quotes vary by exact model year, mileage, inspection grade, and available unit.',
         emptyTitle: 'No matching models',
         emptyDesc: 'Adjust your brand, powertrain, or price range filters to view all reference models.',
+        unitsAvailableLabel: 'in stock',
+        cartShortcutLabel: 'Inquiry Cart',
         modal: {
           modelIdLabel: 'Model ID',
           refFobUsdLabel: 'Reference FOB Price (USD)',
@@ -1616,19 +1673,27 @@ export const TRANSLATIONS: Record<Language, TranslationContent> = {
           performanceLabel: '2. Powertrain & Performance',
           safetyTechLabel: '3. Safety & Technology',
           noFeaturesNotice: 'Detailed key features for this model are being updated.',
-          availableUnitsTitle: 'Available Specific Units (Indexed by Model ID)',
+          availableUnitsTitle: 'Available Units for Sale',
           availableUnitsLoading: 'Checking available units for this Model ID...',
           availableUnitsEmpty: 'No specific sellable units are currently listed for this Model ID.',
-          availableUnitsHint: 'Once physical inventory units linked to this Model ID are added, they will appear here for direct pre-order selection.',
+          availableUnitsHint: 'Once physical inventory units linked to this Model ID are added, they will appear here to add directly to your inquiry cart.',
           requestSourcingBtn: 'Request Sourcing / Quote',
-          selectUnitBtn: 'Select',
-          selectedUnitBtn: 'Selected',
-          openPreOrderBtn: 'Review Pre-Order',
-          serialShort: 'Serial',
+          selectUnitBtn: 'Add to Cart',
+          selectedUnitBtn: 'In Cart',
+          openPreOrderBtn: 'Cart & Confirm Inquiry',
+          serialShort: 'Unit',
           vinShort: 'VIN',
           mileageShort: 'Mileage',
           colorShort: 'Color',
           fobShort: 'FOB',
+          salesFobUsdLabel: 'Sales FOB (USD)',
+          conditionLabel: 'Condition',
+          reportLinkLabel: 'Inspection Report',
+          pendingInspection: 'Pending inspection',
+          tempVinNote: 'Temp Ref.',
+          allColorsLabel: 'All colors',
+          selectAllVisibleBtn: 'Select all',
+          clearVisibleBtn: 'Clear visible',
           close: 'Close',
         },
         specs: {
